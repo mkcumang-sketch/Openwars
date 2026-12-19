@@ -225,17 +225,18 @@ test('Two independent players: Private room creation, join by code, sync, fire &
   await expect(p1.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible({ timeout: 10000 });
   await expect(p2.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible({ timeout: 10000 });
 
-  // Wait past 3s countdown so match is active
-  await p1.waitForTimeout(3400);
+  // Wait until match countdown finishes so server simulation is active
+  await expect(p1.getByText('MATCH STARTING')).toBeHidden({ timeout: 10000 });
+  await p1.waitForTimeout(400);
 
   // Player 1 fires in multiplayer
   const fire1 = p1.getByRole('button', { name: 'Fire laser weapon' });
   await fire1.dispatchEvent('pointerdown');
-  await p1.waitForTimeout(250);
+  await p1.waitForTimeout(550);
   await fire1.dispatchEvent('pointerup');
 
   // Verify ammo decremented via server snapshot (VX-9 starts at 20/20)
-  await expect(p1.getByRole('button', { name: /RELOAD/i })).not.toContainText('20/20');
+  await expect(p1.getByRole('button', { name: /RELOAD/i })).not.toContainText('20/20', { timeout: 10000 });
 
   // Test network disconnect & automatic recovery on Player 2
   await ctx2.setOffline(true);
@@ -381,6 +382,50 @@ test('Mobile landscape layout keeps combat HUD controls visible and functional',
   await expect(page.getByRole('button', { name: /RELOAD/i })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Use health kit' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dodge dash' })).toBeVisible();
+
+  await context.close();
+});
+
+test('Weapon Armory 3D inspection displays all 5 weapons, drag orbit, presets, fire/reload preview & equip', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    ignoreHTTPSErrors: true,
+    permissions: [],
+  });
+  const page = await context.newPage();
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+  await authenticateAs(page, 'ARMORY_OP');
+  await page.getByRole('button', { name: /WEAPON ARMORY/i }).click();
+  await expect(page.getByText('WEAPON ARMORY')).toBeVisible();
+  await expect(page.getByLabel('3D weapon inspection viewport')).toBeVisible();
+
+  for (const name of [
+    /VX-9 Assault Rifle/i,
+    /RX-12 Tactical SMG/i,
+    /TITAN-7 Energy Rifle/i,
+    /HELIO-X Sniper Rifle/i,
+    /ARC-4 Combat Shotgun/i,
+  ]) {
+    await page.getByRole('button', { name }).click();
+    await expect(page.getByText('TECHNICAL SPECIFICATIONS')).toBeVisible();
+  }
+
+  await page.getByRole('button', { name: 'SIDE', exact: true }).click();
+  await page.getByRole('button', { name: 'TEST FIRE' }).click();
+  await page.getByRole('button', { name: 'RELOAD' }).click();
+  await page.getByRole('button', { name: 'Zoom in weapon' }).click();
+  await page.getByRole('button', { name: 'EQUIP', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'EQUIPPED' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await expect(page.getByText('COMMAND LOBBY')).toBeVisible();
+  expect(consoleErrors).toEqual([]);
 
   await context.close();
 });

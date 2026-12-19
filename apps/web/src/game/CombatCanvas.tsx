@@ -22,10 +22,11 @@ import {
   SoloDroneActor,
   disposeDroneGeometries,
 } from './assets/DroneModels';
-import { FirstPersonWeaponModel, disposeWeaponGeometries } from './assets/WeaponModels';
+import { DetailedWeaponModel, disposeWeaponGeometries, type FirstPersonWeaponHandle } from './assets/WeaponModels';
+import { stepWeaponMechanicsAnimation, type WeaponMechanicsState } from './assets/weaponAnimationDriver';
 import { EffectsPool, type EffectsPoolHandle } from './assets/EffectsPool';
 import { ArenaPickupsLayer } from './assets/PickupModels';
-import { disposeProceduralMaterials } from './assets/Materials';
+import { createProceduralStudioEnv, disposeProceduralMaterials } from './assets/Materials';
 import { motionController } from '../lib/motion';
 import { audioEngine } from '../lib/audio';
 import { useGameStore } from '../store/useGameStore';
@@ -53,12 +54,12 @@ function SimulationInner({
   onMultiplayerInput,
   onMultiplayerFire,
 }: CombatSceneProps) {
-  const { camera, gl } = useThree();
-  const weaponRigRef = useRef<THREE.Group>(null);
-  const muzzleRef = useRef<THREE.Group>(null);
+  const { camera, gl, scene } = useThree();
+  const weaponHandleRef = useRef<FirstPersonWeaponHandle>(null);
+  const muzzleLightRef = useRef<THREE.PointLight>(null);
   const effectsRef = useRef<EffectsPoolHandle>(null);
 
-  // Frame-rate-independent FPS weapon animation state
+  // Frame-rate-independent FPS weapon & sub-part animation state
   const animRef = useRef({
     recoilZ: 0,
     recoilPitch: 0,
@@ -73,6 +74,15 @@ function SimulationInner({
     prevYaw: 0,
     prevPitch: 0,
     currentFov: 68,
+    prevReloading: false,
+  });
+
+  const mechanicsRef = useRef<WeaponMechanicsState>({
+    shotAt: 0,
+    reloadStartedAt: 0,
+    reloadDurationMs: WEAPONS[weaponId].reloadDurationMs,
+    isReloading: false,
+    coreSpinAngle: 0,
   });
 
   const muzzleUntilRef = useRef(0);
@@ -90,6 +100,24 @@ function SimulationInner({
   const quality = useGameStore((s) => s.settings.quality);
   const processedShotsRef = useRef<Set<string>>(new Set());
   const prevOpponentsAliveRef = useRef<Map<string, boolean>>(new Map());
+
+  useEffect(() => {
+    gl.toneMapping = THREE.ACESFilmicToneMapping;
+    gl.toneMappingExposure = 1.08;
+    gl.outputColorSpace = THREE.SRGBColorSpace;
+
+    const envTex = quality === 'low' ? null : createProceduralStudioEnv(gl);
+    if (envTex) {
+      scene.environment = envTex;
+    }
+
+    return () => {
+      if (envTex) {
+        if (scene.environment === envTex) scene.environment = null;
+        envTex.dispose();
+      }
+    };
+  }, [gl, scene, quality]);
 
   useEffect(() => {
     return () => {
@@ -187,16 +215,20 @@ function SimulationInner({
     const triggerLocalShotVisuals = (wId: WeaponId) => {
       const spec = WEAPONS[wId];
       anim.recoilZ = spec.recoil;
-      anim.recoilPitch = wId === 'cannon' || wId === 'rail' ? 0.16 : 0.075;
+      anim.recoilPitch = wId === 'cannon' || wId === 'rail' ? 0.14 : 0.068;
       if (wId === 'blaster') {
         anim.smgClimb = Math.min(0.16, anim.smgClimb + 0.018);
       }
-      muzzleUntilRef.current = now + 65;
+      mechanicsRef.current.shotAt = now;
+      muzzleUntilRef.current = now + 56;
 
-      if (weaponRigRef.current) {
+      const handle = weaponHandleRef.current;
+      if (handle?.root) {
         const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-        effectsRef.current?.spawnShellEject(weaponRigRef.current.position, right, up, wId);
+        const [ex, ey, ez] = handle.asset.ejectPortPos;
+        const ejectOrigin = new THREE.Vector3(ex, ey, ez).applyMatrix4(handle.root.matrixWorld);
+        effectsRef.current?.spawnShellEject(ejectOrigin, right, up, wId);
       }
     };
 
@@ -323,68 +355,86 @@ function SimulationInner({
       useGameStore.getState().setTargetLock(Boolean(lockedOpponent), lockedOpponent);
     }
 
-    // 3. Frame-rate-independent FPS weapon rig kinematics (sway + bob + idle + ADS + recoil + reload + switch)
-    const decay = Math.exp(-dt * 10);
+    // 3. Frame-rate-independent FPS weapon rig kinematics + mechanical sub-part animation
+    if (isReloadingNow && !anim.prevReloading) {
+      mechanicsRef.current.reloadStartedAt = now;
+      mechanicsRef.current.reloadDurationMs = WEAPONS[weaponId].reloadDurationMs;
+    }
+    anim.prevReloading = isReloadingNow;
+    mechanicsRef.current.isReloading = isReloadingNow;
+
+    const decay = Math.exp(-dt * 11);
     anim.recoilZ *= decay;
     anim.recoilPitch *= decay;
     if (!fireTriggerRef.current) {
       anim.smgClimb *= Math.exp(-dt * 7);
     }
 
-    const swayTargetX = clamp(-dYaw * 0.45, -0.045, 0.045);
-    const swayTargetY = clamp(-dPitch * 0.45, -0.035, 0.035);
-    const swayLerp = 1 - Math.exp(-dt * 12);
+    const swayTargetX = clamp(-dYaw * 0.42, -0.042, 0.042);
+    const swayTargetY = clamp(-dPitch * 0.42, -0.032, 0.032);
+    const swayLerp = 1 - Math.exp(-dt * 13);
     anim.swayX += (swayTargetX - anim.swayX) * swayLerp;
     anim.swayY += (swayTargetY - anim.swayY) * swayLerp;
 
     const moveMag = Math.min(1, Math.hypot(moveInputRef.current.x, moveInputRef.current.z));
-    anim.bobPhase += dt * (moveMag > 0.05 ? 9.5 : 2.1);
-    const bobScale = (moveMag > 0.05 ? 0.014 * moveMag : 0.0025) * (1 - anim.adsBlend * 0.72);
+    anim.bobPhase += dt * (moveMag > 0.05 ? 9.2 : 1.7);
+    const bobScale = (moveMag > 0.05 ? 0.012 * moveMag : 0.0022) * (1 - anim.adsBlend * 0.78);
     const bobX = Math.cos(anim.bobPhase) * bobScale;
     const bobY = Math.abs(Math.sin(anim.bobPhase)) * bobScale;
 
     const reloadTarget = isReloadingNow ? 1 : 0;
-    anim.reloadBlend += (reloadTarget - anim.reloadBlend) * (1 - Math.exp(-dt * 11));
+    anim.reloadBlend += (reloadTarget - anim.reloadBlend) * (1 - Math.exp(-dt * 9));
 
     const switchRem = Math.max(0, anim.switchUntil - now) / 320;
-    const switchDrop = Math.sin(switchRem * Math.PI) * 0.14;
+    const switchDrop = Math.sin(switchRem * Math.PI) * 0.16;
 
-    if (weaponRigRef.current) {
+    const handle = weaponHandleRef.current;
+    if (handle?.root) {
+      const root = handle.root;
+      const asset = handle.asset;
+
       // Hide 3D gun body during Sniper full-screen scope overlay for unobstructed zoom
-      weaponRigRef.current.visible = !(weaponId === 'rail' && anim.adsBlend > 0.78);
+      root.visible = !(weaponId === 'rail' && anim.adsBlend > 0.78);
 
-      const hipX = 0.24;
-      const hipY = -0.22;
-      const hipZ = 0.56;
-      const adsX = 0.0;
-      const adsY = -0.142;
-      const adsZ = 0.43;
+      const [hipX, hipY, hipZ] = asset.hipPose.pos;
+      const [adsX, adsY, adsZ] = asset.adsPose.pos;
+      const hipRoll = asset.hipPose.roll;
+      const hipYaw = asset.hipPose.yaw;
 
       const offsetRight = hipX + (adsX - hipX) * anim.adsBlend + anim.swayX + bobX;
       const offsetUp =
-        hipY + (adsY - hipY) * anim.adsBlend + anim.swayY - bobY - anim.reloadBlend * 0.11 - switchDrop;
+        hipY + (adsY - hipY) * anim.adsBlend + anim.swayY - bobY - anim.reloadBlend * 0.055 - switchDrop;
       const offsetForward = hipZ + (adsZ - hipZ) * anim.adsBlend - anim.recoilZ;
 
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
 
-      weaponRigRef.current.position
+      root.position
         .copy(camera.position)
         .addScaledVector(forward, offsetForward)
         .addScaledVector(right, offsetRight)
         .addScaledVector(up, offsetUp);
 
-      weaponRigRef.current.quaternion.copy(camera.quaternion);
-      weaponRigRef.current.rotateX(anim.recoilPitch - anim.reloadBlend * 0.55 - switchDrop * 2.2);
-      weaponRigRef.current.rotateY(anim.swayX * 1.6);
-      weaponRigRef.current.rotateZ(anim.reloadBlend * 0.28);
-    }
+      const cantRoll = hipRoll * (1 - anim.adsBlend);
+      const cantYaw = hipYaw * (1 - anim.adsBlend);
 
-    if (muzzleRef.current) {
-      muzzleRef.current.visible = now < muzzleUntilRef.current;
-      if (muzzleRef.current.visible) {
-        muzzleRef.current.rotation.z = now * 0.05;
+      root.quaternion.copy(camera.quaternion);
+      root.rotateY(cantYaw + anim.swayX * 1.45);
+      root.rotateX(anim.recoilPitch - anim.reloadBlend * 0.24 - switchDrop * 2.1);
+      root.rotateZ(cantRoll + anim.reloadBlend * 0.34);
+
+      stepWeaponMechanicsAnimation(handle.parts, asset, weaponId, mechanicsRef.current, now, dt);
+
+      if (muzzleLightRef.current) {
+        const flashOn = now < muzzleUntilRef.current;
+        muzzleLightRef.current.intensity = flashOn ? 2.4 : 0;
+        if (flashOn) {
+          const [mx, my, mz] = asset.muzzlePos;
+          muzzleLightRef.current.position
+            .set(mx, my, mz - 0.06)
+            .applyMatrix4(root.matrixWorld);
+        }
       }
     }
   });
@@ -401,16 +451,17 @@ function SimulationInner({
 
   return (
     <>
-      <ambientLight intensity={0.95} />
-      <directionalLight position={[8, 16, 6]} intensity={1.45} color="#FFFFFF" />
-      <directionalLight position={[-10, 8, -10]} intensity={0.85} color="#D8D8D8" />
+      <hemisphereLight args={['#EAECEF', '#1C1E22', 0.65]} />
+      <directionalLight position={[6, 12, 8]} intensity={1.65} color="#FFFFFF" />
+      <directionalLight position={[-8, 6, -9]} intensity={1.1} color="#D4D8DF" />
+      <pointLight ref={muzzleLightRef} intensity={0} distance={4.5} decay={2} color="#FFE4B5" />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[17.8, 18.0, 48]} />
         <meshBasicMaterial color="#FFFFFF" transparent opacity={0.18} side={THREE.DoubleSide} />
       </mesh>
 
-      <FirstPersonWeaponModel ref={weaponRigRef} weaponId={weaponId} muzzleRef={muzzleRef} />
+      <DetailedWeaponModel ref={weaponHandleRef} weaponId={weaponId} showHands />
       <EffectsPool ref={effectsRef} quality={quality} />
       <ArenaPickupsLayer pickups={pickups} />
 
@@ -439,7 +490,7 @@ export default function CombatCanvas(props: CombatSceneProps) {
     <Canvas
       className="pointer-events-none fixed inset-0 z-10 h-full w-full"
       dpr={dpr}
-      camera={{ fov: 68, near: 0.1, far: 120 }}
+      camera={{ fov: 68, near: 0.04, far: 120 }}
       gl={{ alpha: true, antialias: quality !== 'low', powerPreference: 'high-performance' }}
     >
       <SimulationInner {...props} />

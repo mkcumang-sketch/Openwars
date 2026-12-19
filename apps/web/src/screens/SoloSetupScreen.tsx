@@ -15,6 +15,7 @@ export function SoloSetupScreen() {
   const setSoloStartWave = useGameStore((s) => s.setSoloStartWave);
   const setCombatMode = useGameStore((s) => s.setCombatMode);
   const setScreen = useGameStore((s) => s.setScreen);
+  const openArmory = useGameStore((s) => s.openArmory);
   const setCameraState = useGameStore((s) => s.setCameraState);
   const setMotionStatus = useGameStore((s) => s.setMotionStatus);
   const settings = useGameStore((s) => s.settings);
@@ -45,9 +46,18 @@ export function SoloSetupScreen() {
       onBack={() => setScreen('lobby')}
     >
       <div className="ow-card flex flex-col gap-3 rounded-lg p-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold text-[#FFFFFF]">SELECT LASER WEAPON</span>
-          <StatusPill label="5 PROFILES" tone="outline" />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openArmory('solo-setup')}
+              className="ow-btn-secondary rounded px-2.5 py-1 text-xs font-bold"
+            >
+              3D INSPECT
+            </button>
+            <StatusPill label="5 PROFILES" tone="outline" />
+          </div>
         </div>
         <div className="grid grid-cols-1 gap-2">
           {WEAPON_ORDER.map((wId) => {

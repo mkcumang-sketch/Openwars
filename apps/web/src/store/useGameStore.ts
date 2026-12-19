@@ -20,6 +20,7 @@ export type ScreenId =
   | 'splash'
   | 'auth'
   | 'lobby'
+  | 'armory'
   | 'profile'
   | 'solo-setup'
   | 'nearby'
@@ -96,6 +97,7 @@ interface GameStoreState {
   socketConnected: boolean;
   pingMs: number | null;
   selectedWeapon: WeaponId;
+  armoryReturnScreen: ScreenId;
   soloStartWave: number;
 
   roomSnapshot: RoomSnapshot | null;
@@ -117,6 +119,7 @@ interface GameStoreState {
   bannerError: string | null;
 
   setScreen: (screen: ScreenId) => void;
+  openArmory: (returnScreen: ScreenId) => void;
   setPaused: (paused: boolean) => void;
   setCombatMode: (mode: 'solo' | 'multiplayer') => void;
   setOperator: (op: OperatorSession | null) => void;
@@ -174,6 +177,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   socketConnected: false,
   pingMs: null,
   selectedWeapon: 'pulse',
+  armoryReturnScreen: 'lobby',
   soloStartWave: 1,
 
   roomSnapshot: null,
@@ -195,6 +199,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   bannerError: null,
 
   setScreen: (screen) => set({ screen, bannerError: null }),
+  openArmory: (armoryReturnScreen) => set({ screen: 'armory', armoryReturnScreen, bannerError: null }),
   setPaused: (paused) => set({ paused }),
   setCombatMode: (combatMode) => set({ combatMode }),
   setOperator: (operator) => set({ operator }),

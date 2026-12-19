@@ -1,175 +1,251 @@
-import React, { useMemo } from 'react';
+import React, { useImperativeHandle, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { WeaponId } from '@lightwars/shared';
-import { getProceduralMaterials } from './Materials';
+import { getProceduralMaterials, type ProceduralMaterialBank } from './Materials';
+import { bakeTransform, makeBox, makeZCylinder, mergeParts } from './weaponGeometryHelpers';
+import {
+  disposeAllWeaponAssets,
+  getWeaponAsset,
+  type BuiltWeaponAsset,
+  type WeaponRigidMesh,
+} from './weaponBuilders';
 
-interface WeaponGeometries {
-  receiver: THREE.ExtrudeGeometry;
-  mainBarrel: THREE.CylinderGeometry;
-  heavyBarrel: THREE.CylinderGeometry;
-  shroudRing: THREE.TorusGeometry;
-  drumMag: THREE.CylinderGeometry;
-  coilFin: THREE.CylinderGeometry;
-  opticFrame: THREE.TorusGeometry;
-  railBar: THREE.CylinderGeometry;
-  muzzleVane: THREE.ConeGeometry;
+export interface WeaponAnimationTargets {
+  triggerRef: THREE.Group | null;
+  boltRef: THREE.Group | null;
+  magRef: THREE.Group | null;
+  pumpRef: THREE.Group | null;
+  coreRef: THREE.Group | null;
+  ventRef: THREE.Group | null;
+  muzzleRef: THREE.Group | null;
 }
 
-let cachedWeaponGeoms: WeaponGeometries | null = null;
-
-function createReceiverGeometry(): THREE.ExtrudeGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.22, -0.04);
-  shape.lineTo(0.24, -0.04);
-  shape.lineTo(0.32, 0.03);
-  shape.lineTo(0.22, 0.09);
-  shape.lineTo(-0.16, 0.09);
-  shape.lineTo(-0.24, 0.02);
-  shape.closePath();
-
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.075,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.01,
-    bevelSegments: 2,
-  });
-  geom.center();
-  geom.rotateY(Math.PI / 2);
-  return geom;
+export interface FirstPersonWeaponHandle {
+  root: THREE.Group | null;
+  parts: WeaponAnimationTargets;
+  asset: BuiltWeaponAsset;
 }
 
-export function getWeaponGeometries(): WeaponGeometries {
-  if (cachedWeaponGeoms) return cachedWeaponGeoms;
+interface HandGeometryBank {
+  rightHandCloth: THREE.BufferGeometry;
+  rightHandArmor: THREE.BufferGeometry;
+  leftHandCloth: THREE.BufferGeometry;
+  leftHandArmor: THREE.BufferGeometry;
+  muzzleStar: THREE.BufferGeometry;
+  muzzleCore: THREE.BufferGeometry;
+}
 
-  const mainBarrel = new THREE.CylinderGeometry(0.024, 0.032, 0.5, 8);
-  mainBarrel.rotateX(Math.PI / 2);
+let cachedHandBank: HandGeometryBank | null = null;
 
-  const heavyBarrel = new THREE.CylinderGeometry(0.056, 0.068, 0.54, 8);
-  heavyBarrel.rotateX(Math.PI / 2);
+function getHandGeometryBank(): HandGeometryBank {
+  if (cachedHandBank) return cachedHandBank;
 
-  const railBar = new THREE.CylinderGeometry(0.014, 0.016, 0.64, 6);
-  railBar.rotateX(Math.PI / 2);
+  // Sculpted Right Trigger Hand (centered around grip anchor [0, 0, 0])
+  const rWristCuff = makeZCylinder(0.027, 0.031, 0.075, 12);
+  bakeTransform(rWristCuff, { pos: [0.026, -0.038, 0.075], rot: [-0.45, -0.18, 0] });
+  const rPalm = makeBox(0.044, 0.056, 0.056, { pos: [0.014, 0.0, 0.012], rot: [0.22, -0.08, 0] });
+  const rFingers = makeBox(0.038, 0.044, 0.032, { pos: [-0.004, -0.014, -0.02], rot: [0.24, 0, 0] });
+  const rTriggerFinger = makeBox(0.013, 0.012, 0.048, { pos: [0.024, 0.022, -0.024], rot: [0.1, 0.16, 0] });
+  const rThumb = makeBox(0.015, 0.016, 0.042, { pos: [-0.022, 0.024, -0.002], rot: [0.3, -0.22, 0] });
+  const rKnuckle = makeBox(0.048, 0.016, 0.042, { pos: [0.016, 0.031, 0.01], rot: [0.2, 0, 0] });
 
-  const coilFin = new THREE.CylinderGeometry(0.048, 0.048, 0.02, 6);
-  coilFin.rotateX(Math.PI / 2);
+  // Sculpted Left Support Hand (compact gloved palm & fingers wrapped cleanly under forend/pump)
+  const lWristCuff = makeZCylinder(0.025, 0.028, 0.068, 12);
+  bakeTransform(lWristCuff, { pos: [-0.028, -0.036, 0.046], rot: [-0.55, 0.32, 0] });
+  const lPalm = makeBox(0.044, 0.032, 0.056, { pos: [-0.012, -0.006, 0.008], rot: [0, 0.16, -0.24] });
+  const lFingersWrap = makeBox(0.038, 0.026, 0.046, { pos: [0.014, 0.004, -0.006], rot: [0, 0, 0.34] });
+  const lThumbSupport = makeBox(0.014, 0.013, 0.042, { pos: [-0.024, 0.018, -0.014], rot: [-0.15, -0.1, 0] });
+  const lKnuckle = makeBox(0.042, 0.014, 0.046, { pos: [-0.024, 0.004, 0.01], rot: [0, 0.14, 0.38] });
 
-  const drumMag = new THREE.CylinderGeometry(0.055, 0.055, 0.09, 10);
-  drumMag.rotateZ(Math.PI / 2);
+  // Tactical 4-vane muzzle star + hot inner flash cone (faces -Z)
+  const vaneA = new THREE.ConeGeometry(0.038, 0.14, 4);
+  vaneA.rotateX(-Math.PI / 2);
+  const vaneB = vaneA.clone();
+  vaneB.rotateZ(Math.PI / 4);
+  const vaneCross = makeBox(0.11, 0.012, 0.012, { pos: [0, 0, -0.015] });
+  const vaneCross2 = makeBox(0.012, 0.11, 0.012, { pos: [0, 0, -0.015] });
+  const coreCone = new THREE.ConeGeometry(0.022, 0.085, 8);
+  coreCone.rotateX(-Math.PI / 2);
 
-  const muzzleVane = new THREE.ConeGeometry(0.048, 0.19, 4);
-  muzzleVane.rotateX(-Math.PI / 2);
-
-  cachedWeaponGeoms = {
-    receiver: createReceiverGeometry(),
-    mainBarrel,
-    heavyBarrel,
-    shroudRing: new THREE.TorusGeometry(0.046, 0.011, 6, 12),
-    drumMag,
-    coilFin,
-    opticFrame: new THREE.TorusGeometry(0.032, 0.006, 6, 12),
-    railBar,
-    muzzleVane,
+  cachedHandBank = {
+    rightHandCloth: mergeParts([rWristCuff, rPalm, rFingers, rTriggerFinger, rThumb]),
+    rightHandArmor: mergeParts([rKnuckle]),
+    leftHandCloth: mergeParts([lWristCuff, lPalm, lFingersWrap, lThumbSupport]),
+    leftHandArmor: mergeParts([lKnuckle]),
+    muzzleStar: mergeParts([vaneA, vaneB, vaneCross, vaneCross2]),
+    muzzleCore: mergeParts([coreCone]),
   };
-  return cachedWeaponGeoms;
+
+  return cachedHandBank;
 }
 
 export function disposeWeaponGeometries(): void {
-  if (!cachedWeaponGeoms) return;
-  Object.values(cachedWeaponGeoms).forEach((g) => g.dispose());
-  cachedWeaponGeoms = null;
+  disposeAllWeaponAssets();
+  if (cachedHandBank) {
+    Object.values(cachedHandBank).forEach((g) => g.dispose());
+    cachedHandBank = null;
+  }
 }
 
-export const FirstPersonWeaponModel = React.forwardRef<
-  THREE.Group,
-  { weaponId: WeaponId; muzzleRef: React.RefObject<THREE.Group | null> }
->(function FirstPersonWeaponModel({ weaponId, muzzleRef }, ref) {
-  const geoms = useMemo(() => getWeaponGeometries(), []);
+function MeshList({
+  items,
+  mats,
+}: {
+  items: WeaponRigidMesh[];
+  mats: ProceduralMaterialBank;
+}) {
+  return (
+    <>
+      {items.map((item, idx) => (
+        <mesh key={idx} geometry={item.geometry} material={mats[item.materialKey]} />
+      ))}
+    </>
+  );
+}
+
+export const DetailedWeaponModel = React.forwardRef<
+  FirstPersonWeaponHandle,
+  {
+    weaponId: WeaponId;
+    showHands?: boolean;
+    muzzleRef?: React.RefObject<THREE.Group | null>;
+  }
+>(function DetailedWeaponModel({ weaponId, showHands = false, muzzleRef: externalMuzzleRef }, ref) {
+  const rootRef = useRef<THREE.Group>(null);
+  const triggerRef = useRef<THREE.Group>(null);
+  const boltRef = useRef<THREE.Group>(null);
+  const magRef = useRef<THREE.Group>(null);
+  const pumpRef = useRef<THREE.Group>(null);
+  const coreRef = useRef<THREE.Group>(null);
+  const ventRef = useRef<THREE.Group>(null);
+  const internalMuzzleRef = useRef<THREE.Group>(null);
+  const activeMuzzleRef = externalMuzzleRef ?? internalMuzzleRef;
+
+  const asset = useMemo(() => getWeaponAsset(weaponId), [weaponId]);
   const mats = useMemo(() => getProceduralMaterials(), []);
+  const hands = useMemo(() => getHandGeometryBank(), []);
 
-  const accentMat =
-    weaponId === 'rail'
-      ? mats.glowRed
-      : weaponId === 'scatter'
-        ? mats.glowAmber
-        : weaponId === 'blaster'
-          ? mats.glowEmerald
-          : weaponId === 'cannon'
-            ? mats.glowOrange
-            : mats.glowCyan;
+  useImperativeHandle(
+    ref,
+    () => ({
+      get root() {
+        return rootRef.current;
+      },
+      parts: {
+        get triggerRef() {
+          return triggerRef.current;
+        },
+        get boltRef() {
+          return boltRef.current;
+        },
+        get magRef() {
+          return magRef.current;
+        },
+        get pumpRef() {
+          return pumpRef.current;
+        },
+        get coreRef() {
+          return coreRef.current;
+        },
+        get ventRef() {
+          return ventRef.current;
+        },
+        get muzzleRef() {
+          return activeMuzzleRef.current;
+        },
+      },
+      asset,
+    }),
+    [asset, activeMuzzleRef]
+  );
 
-  const muzzleZ = weaponId === 'rail' ? -0.7 : weaponId === 'cannon' ? -0.62 : -0.55;
+  const flashScale =
+    weaponId === 'cannon' ? 1.25 : weaponId === 'rail' ? 1.35 : weaponId === 'blaster' ? 0.65 : 1.0;
 
   return (
-    <group ref={ref}>
-      {/* Sculpted chamfered receiver */}
-      <mesh
-        scale={weaponId === 'cannon' ? [1.35, 1.25, 1.05] : weaponId === 'blaster' ? [0.9, 0.9, 0.82] : [1, 1, 1]}
-        geometry={geoms.receiver}
-        material={weaponId === 'cannon' ? mats.hullCrimsonArmor : mats.hullCarbon}
-      />
+    <group ref={rootRef}>
+      {/* Static merged PBR receiver, barrel, stock, rails, optics & fasteners */}
+      <MeshList items={asset.staticMeshes} mats={mats} />
 
-      {/* Reflex holographic sight */}
-      <mesh position={[0, 0.095, 0.04]} geometry={geoms.opticFrame} material={mats.hullTitanium} />
-      <mesh position={[0, 0.095, 0.04]} scale={[0.7, 0.7, 0.1]} geometry={geoms.coilFin} material={mats.opticGlass} />
+      {/* Animated Trigger */}
+      <group ref={triggerRef} position={asset.triggerPivot}>
+        <mesh geometry={asset.triggerMesh} material={mats.weaponSteel} />
+      </group>
 
-      {weaponId === 'pulse' && (
+      {/* Animated Reciprocating Bolt / Charging Handle */}
+      {asset.boltMeshes.length > 0 && (
+        <group ref={boltRef} position={asset.boltOrigin}>
+          <MeshList items={asset.boltMeshes} mats={mats} />
+        </group>
+      )}
+
+      {/* Animated Detachable Magazine / Capacitor / Loading Shell */}
+      {asset.magMeshes.length > 0 && (
+        <group ref={magRef} position={asset.magOrigin}>
+          <MeshList items={asset.magMeshes} mats={mats} />
+        </group>
+      )}
+
+      {/* Animated Shotgun Pump-Action Forend (carries left support hand when present) */}
+      <group ref={pumpRef} position={asset.pumpOrigin}>
+        {asset.pumpMeshes.length > 0 && <MeshList items={asset.pumpMeshes} mats={mats} />}
+        {showHands && asset.handAnchors.leftAttachedToPump && (
+          <group position={[0, -0.022, 0]}>
+            <mesh geometry={hands.leftHandCloth} material={mats.gloveCloth} />
+            <mesh geometry={hands.leftHandArmor} material={mats.gloveArmor} />
+          </group>
+        )}
+      </group>
+
+      {/* Animated Energy Core (TITAN-7 internal containment coil) */}
+      {asset.coreMeshes.length > 0 && (
+        <group ref={coreRef} position={asset.coreOrigin}>
+          <MeshList items={asset.coreMeshes} mats={mats} />
+        </group>
+      )}
+
+      {/* Animated Thermal Vents (TITAN-7 dorsal/side louver cooling) */}
+      {asset.ventMeshes.length > 0 && (
+        <group ref={ventRef} position={asset.ventOrigin}>
+          <MeshList items={asset.ventMeshes} mats={mats} />
+        </group>
+      )}
+
+      {/* Articulated First-Person Tactical Gloved Hands */}
+      {showHands && (
         <>
-          <mesh position={[0, 0.02, -0.3]} geometry={geoms.mainBarrel} material={mats.hullTitanium} />
-          <mesh position={[0, 0.02, -0.22]} geometry={geoms.shroudRing} material={accentMat} />
-          <mesh position={[0, 0.02, -0.36]} geometry={geoms.shroudRing} material={accentMat} />
+          <group
+            position={asset.handAnchors.rightGrip}
+            rotation={[asset.handAnchors.rightGripPitch, 0, 0]}
+          >
+            <mesh geometry={hands.rightHandCloth} material={mats.gloveCloth} />
+            <mesh geometry={hands.rightHandArmor} material={mats.gloveArmor} />
+          </group>
+
+          {!asset.handAnchors.leftAttachedToPump && (
+            <group position={asset.handAnchors.leftSupport}>
+              <mesh geometry={hands.leftHandCloth} material={mats.gloveCloth} />
+              <mesh geometry={hands.leftHandArmor} material={mats.gloveArmor} />
+            </group>
+          )}
         </>
       )}
 
-      {weaponId === 'blaster' && (
-        <>
-          <mesh position={[-0.022, 0.022, -0.22]} scale={[0.72, 0.72, 0.78]} geometry={geoms.mainBarrel} material={mats.hullTitanium} />
-          <mesh position={[0.022, 0.022, -0.22]} scale={[0.72, 0.72, 0.78]} geometry={geoms.mainBarrel} material={mats.hullTitanium} />
-          <mesh position={[0.06, -0.025, 0.02]} geometry={geoms.drumMag} material={accentMat} />
-          <mesh position={[0, 0.022, -0.28]} scale={[0.9, 0.9, 1]} geometry={geoms.shroudRing} material={accentMat} />
-        </>
-      )}
-
-      {weaponId === 'cannon' && (
-        <>
-          <mesh position={[0, 0.024, -0.34]} geometry={geoms.heavyBarrel} material={mats.hullTitanium} />
-          <mesh position={[0, 0.024, -0.22]} scale={[1.4, 1.4, 1.2]} geometry={geoms.coilFin} material={accentMat} />
-          <mesh position={[0, 0.024, -0.32]} scale={[1.4, 1.4, 1.2]} geometry={geoms.coilFin} material={accentMat} />
-          <mesh position={[0, 0.024, -0.42]} scale={[1.4, 1.4, 1.2]} geometry={geoms.coilFin} material={accentMat} />
-        </>
-      )}
-
-      {weaponId === 'scatter' && (
-        <>
-          <mesh position={[-0.034, 0.02, -0.26]} scale={[0.9, 0.9, 0.85]} geometry={geoms.mainBarrel} material={mats.hullTitanium} />
-          <mesh position={[0.034, 0.02, -0.26]} scale={[0.9, 0.9, 0.85]} geometry={geoms.mainBarrel} material={mats.hullTitanium} />
-          <mesh position={[0, -0.02, -0.26]} scale={[0.9, 0.9, 0.85]} geometry={geoms.mainBarrel} material={mats.hullTitanium} />
-          <mesh position={[0, 0.005, -0.24]} scale={[1.3, 1.3, 1]} geometry={geoms.shroudRing} material={accentMat} />
-          <mesh position={[0, 0.005, -0.34]} scale={[1.3, 1.3, 1]} geometry={geoms.shroudRing} material={accentMat} />
-        </>
-      )}
-
-      {weaponId === 'rail' && (
-        <>
-          <mesh position={[-0.032, 0.028, -0.38]} geometry={geoms.railBar} material={mats.hullTitanium} />
-          <mesh position={[0.032, 0.028, -0.38]} geometry={geoms.railBar} material={mats.hullTitanium} />
-          <mesh position={[0, 0.028, -0.36]} scale={[0.35, 0.35, 1.1]} geometry={geoms.mainBarrel} material={accentMat} />
-          <mesh position={[0, 0.028, -0.28]} geometry={geoms.coilFin} material={mats.hullCrimsonArmor} />
-          <mesh position={[0, 0.028, -0.44]} geometry={geoms.coilFin} material={mats.hullCrimsonArmor} />
-        </>
-      )}
-
-      {/* Multi-vane star muzzle flash */}
+      {/* Muzzle Flash Assembly (controlled transient flash on fire) */}
       <group
-        ref={muzzleRef}
+        ref={activeMuzzleRef}
         visible={false}
-        position={[0, 0.025, muzzleZ]}
-        scale={weaponId === 'cannon' ? [1.5, 1.5, 1.5] : [1, 1, 1]}
+        position={asset.muzzlePos}
+        scale={[flashScale, flashScale, flashScale]}
       >
-        <mesh geometry={geoms.muzzleVane} material={accentMat} />
-        <mesh rotation={[0, 0, Math.PI / 2]} geometry={geoms.muzzleVane} material={mats.glowWhite} />
-        <mesh rotation={[0, 0, Math.PI / 4]} scale={[1.25, 1.25, 0.65]} geometry={geoms.muzzleVane} material={accentMat} />
+        <mesh geometry={hands.muzzleStar} material={mats.weaponMuzzleFlash} />
+        <mesh
+          geometry={hands.muzzleCore}
+          material={weaponId === 'cannon' ? mats.weaponEnergyCell : mats.glowWhite}
+        />
       </group>
     </group>
   );
 });
+
+export { getWeaponAsset };

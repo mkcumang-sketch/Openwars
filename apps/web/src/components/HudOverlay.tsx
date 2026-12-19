@@ -305,12 +305,34 @@ export function HudOverlay({
         )}
       </div>
 
-      {/* Sniper ADS Scope Overlay */}
+      {/* Sniper ADS Optical Scope Overlay */}
       {adsActive && activeWeaponSpec.id === 'rail' && (
         <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
-          <div className="relative h-64 w-64 rounded-full border-2 border-[#FFFFFF] shadow-[0_0_0_9999px_rgba(8,8,8,0.78)]">
-            <div className="absolute inset-x-0 top-1/2 h-px bg-[#FFFFFF]/60" />
-            <div className="absolute inset-y-0 left-1/2 w-px bg-[#FFFFFF]/60" />
+          <div className="relative h-72 w-72 rounded-full border-[3px] border-[#FFFFFF]/90 shadow-[0_0_0_9999px_rgba(8,8,8,0.88)] sm:h-80 sm:w-80">
+            <div className="absolute inset-2 rounded-full border border-[#303030]" />
+            {/* Horizontal stadia line + heavy outer posts */}
+            <div className="absolute inset-x-0 top-1/2 h-px bg-[#FFFFFF]/70" />
+            <div className="absolute left-0 top-1/2 h-1 w-8 -translate-y-1/2 bg-[#FFFFFF]" />
+            <div className="absolute right-0 top-1/2 h-1 w-8 -translate-y-1/2 bg-[#FFFFFF]" />
+            {/* Vertical stadia line + bottom post */}
+            <div className="absolute inset-y-0 left-1/2 w-px bg-[#FFFFFF]/70" />
+            <div className="absolute bottom-0 left-1/2 h-8 w-1 -translate-x-1/2 bg-[#FFFFFF]" />
+            {/* Mil-dot range ticks */}
+            {[-48, -24, 24, 48].map((offset) => (
+              <React.Fragment key={offset}>
+                <div
+                  className="absolute top-1/2 h-2 w-px -translate-y-1/2 bg-[#FFFFFF]"
+                  style={{ left: `calc(50% + ${offset}px)` }}
+                />
+                <div
+                  className="absolute left-1/2 h-px w-2 -translate-x-1/2 bg-[#FFFFFF]"
+                  style={{ top: `calc(50% + ${offset}px)` }}
+                />
+              </React.Fragment>
+            ))}
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded bg-[#080808]/90 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#A0A0A0]">
+              HX-1 · 4.0X OPTIC
+            </div>
           </div>
         </div>
       )}

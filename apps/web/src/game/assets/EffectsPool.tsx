@@ -59,11 +59,11 @@ export interface EffectsPoolHandle {
 }
 
 function weaponColor(weaponId: WeaponId): THREE.Color {
-  if (weaponId === 'rail') return new THREE.Color('#FF3355');
-  if (weaponId === 'scatter') return new THREE.Color('#FFB020');
-  if (weaponId === 'blaster') return new THREE.Color('#10F5A0');
-  if (weaponId === 'cannon') return new THREE.Color('#FF7A00');
-  return new THREE.Color('#00E5FF');
+  if (weaponId === 'rail') return new THREE.Color('#EF4444');
+  if (weaponId === 'scatter') return new THREE.Color('#F59E0B');
+  if (weaponId === 'blaster') return new THREE.Color('#E2E8F0');
+  if (weaponId === 'cannon') return new THREE.Color('#FB923C');
+  return new THREE.Color('#F8FAFC');
 }
 
 export const EffectsPool = React.forwardRef<
@@ -235,7 +235,7 @@ export const EffectsPool = React.forwardRef<
         .multiplyScalar(1.7 + Math.random() * 0.6)
         .addScaledVector(up, 1.3 + Math.random() * 0.5);
       slot.rot.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      slot.color.copy(weaponColor(weaponId));
+      slot.color.set(weaponId === 'scatter' ? '#991B1B' : weaponId === 'cannon' ? '#D97706' : '#C8A860');
       slot.expiresAt = Date.now() + 420;
     },
 

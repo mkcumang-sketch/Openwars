@@ -16,6 +16,7 @@ import { useGameStore } from './store/useGameStore';
 import { SplashScreen } from './screens/SplashScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { LobbyScreen } from './screens/LobbyScreen';
+import { ArmoryScreen } from './screens/ArmoryScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SoloSetupScreen } from './screens/SoloSetupScreen';
 import { NearbyScreen } from './screens/NearbyScreen';
@@ -213,6 +214,8 @@ export function App() {
       return <AuthScreen />;
     case 'lobby':
       return <LobbyScreen />;
+    case 'armory':
+      return <ArmoryScreen />;
     case 'profile':
       return <ProfileScreen />;
     case 'solo-setup':

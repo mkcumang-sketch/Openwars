@@ -17,6 +17,7 @@ export function WaitingRoomScreen() {
   const setSelectedWeapon = useGameStore((s) => s.setSelectedWeapon);
   const setCombatMode = useGameStore((s) => s.setCombatMode);
   const setScreen = useGameStore((s) => s.setScreen);
+  const openArmory = useGameStore((s) => s.openArmory);
   const setRoomSnapshot = useGameStore((s) => s.setRoomSnapshot);
   const setBannerError = useGameStore((s) => s.setBannerError);
   const setCameraState = useGameStore((s) => s.setCameraState);
@@ -134,8 +135,17 @@ export function WaitingRoomScreen() {
       )}
 
       <div className="ow-card flex flex-col gap-2 rounded-lg p-4">
-        <div className="text-xs font-bold uppercase text-[#A0A0A0]">
-          LOADOUT ({WEAPONS[me?.weaponId ?? selectedWeapon].name})
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-bold uppercase text-[#A0A0A0]">
+            LOADOUT ({WEAPONS[me?.weaponId ?? selectedWeapon].name})
+          </div>
+          <button
+            type="button"
+            onClick={() => openArmory('waiting')}
+            className="ow-btn-secondary rounded px-2 py-1 text-[11px] font-bold"
+          >
+            3D INSPECT
+          </button>
         </div>
         <div className="grid grid-cols-5 gap-1.5">
           {WEAPON_ORDER.map((wId: WeaponId) => (

@@ -1,11 +1,12 @@
 import React from 'react';
-import { Award, Crosshair, Globe, Lock, Radar, Settings, User } from 'lucide-react';
+import { Award, Crosshair, Globe, Lock, Radar, Settings, Shield, User } from 'lucide-react';
 import { ScreenShell } from '../components/ScreenShell';
 import { StatusPill } from '../components/StatusPill';
 import { useGameStore } from '../store/useGameStore';
 
 export function LobbyScreen() {
   const setScreen = useGameStore((s) => s.setScreen);
+  const openArmory = useGameStore((s) => s.openArmory);
   const operator = useGameStore((s) => s.operator);
   const socketConnected = useGameStore((s) => s.socketConnected);
   const pingMs = useGameStore((s) => s.pingMs);
@@ -126,6 +127,24 @@ export function LobbyScreen() {
             </div>
           </div>
           <StatusPill label="CODE" tone="outline" />
+        </button>
+        <button
+          type="button"
+          onClick={() => openArmory('lobby')}
+          className="ow-card flex items-center justify-between gap-4 rounded-lg p-4 text-left transition hover:border-[#FFFFFF] active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-[#303030] bg-[#080808] text-[#FFFFFF]">
+              <Shield className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-base font-bold text-[#FFFFFF]">WEAPON ARMORY</div>
+              <div className="mt-0.5 text-sm text-[#A0A0A0]">
+                3D weapon inspection, specs and mechanics preview
+              </div>
+            </div>
+          </div>
+          <StatusPill label="3D" tone="outline" />
         </button>
       </div>
 
