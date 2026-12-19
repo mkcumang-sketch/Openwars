@@ -1,0 +1,26 @@
+# DEVELOPMENT STATUS — OPENWAR
+
+Last updated: 2026-12-19
+
+Classification legend:
+- **Implemented**: Source code written and wired end-to-end.
+- **Tested**: Verified via automated unit, integration, or headless Chromium E2E tests.
+- **Verified on real device**: Tested directly on physical Android Chrome / iOS Safari over HTTPS.
+- **Blocked by external dependency**: Integration boundary complete; requires user credentials or physical hardware to execute live.
+
+| Area / Feature | Status | Notes |
+| --- | --- | --- |
+| Monochrome Black-and-White Helvetica UI | Tested | `#080808` bg, `#151515` surface, `#202020` secondary surface, `#FFFFFF` primary, `#A0A0A0` secondary, `#303030` borders, Helvetica 16px base, zero blue/purple/gradients/blur |
+| Persistent Database Auth (`public.operator_accounts`) | Implemented / Tested | Removed JSON-file persistence; `auth.ts` uses PostgreSQL (`operator_accounts`, `scrypt` + random salt + `timingSafeEqual`) when `SUPABASE_*` is set and refuses non-DB auth in `production` (dev uses ephemeral memory) |
+| Production Env & URL Validation | Tested | `config.ts` enforces HTTPS `ALLOWED_ORIGINS`, strong `SERVER_TOKEN_SECRET`, and `SUPABASE_*` in `production`; `api.ts` validates non-loopback `VITE_SERVER_URL` in prod |
+| Monorepo & Shared Protocol (`packages/shared`) | Tested | 5 weapons, medkits, dodge, geohash, ray-cone math, Zod validation (`4/4` unit tests passing) |
+| Authoritative Multiplayer Server (`apps/server`) | Tested | Fastify + Socket.IO 20Hz simulation, fire-rate/ammo/hit/headshot/heal/pickup/dodge/score authority, 3+ player notices, disconnect/reconnect |
+| Mobile Controls (Portrait & Landscape) | Tested | Pointer-captured `FIRE`, `Touch aiming`, `Thumbstick`, `ADS/SCOPE`, `HEAL`, `DODGE`, `RELOAD`, 5-weapon switcher, desktop M+KB, `overscroll-behavior: none`, `visibilitychange` pause |
+| Procedural 3D Assets & FPS Kinematics | Tested | 5 distinct weapon chassis, 4 sculpted drone classes, 3D medkit pickups, canvas hex shields, `InstancedMesh` bolts/enemy bolts/sparks/shell-ejections, sway, bob, ADS scope, reload/switch anims |
+| Web Audio Sound Design (`audio.ts`) | Implemented | 5 weapon laser synths, reload/hit/kill/explosion/heal/dodge/ADS/respawn/UI-click/victory/defeat effects, toggleable ambient synth bed, separate SFX & Music volume controls |
+| Mobile Camera Engine (`getUserMedia`) | Tested | Verified in Chromium E2E with fake media stream & denial fallback |
+| Motion Control System (`DeviceOrientationEvent`) | Tested | Verified `DeviceOrientationEvent` dispatch + touch-drag fallback in Chromium E2E |
+| Supabase Migrations & RLS (`supabase/migrations/`) | Implemented | `202612190001_init_lightwars.sql` + `202612190002_operator_accounts.sql` ready; live cloud push requires user Supabase project |
+| GitHub Repository (`mkcumang-sketch/OPENWAR.git`) | In Progress | `.gitignore` audited (`*.pem`, `.env*`, `accounts.json`, `data/` ignored); ready to commit & push |
+| Vercel Frontend + Persistent WebSocket Backend | Blocked by external dependency | `vercel.json` + `apps/server/Dockerfile` + `DEPLOYMENT.md` ready; live backend hosting (Fly.io/Railway/Render) + Supabase DB credentials needed for end-to-end production login/multiplayer |
+| Real Android / iOS Physical Device Test | Blocked by external dependency | Requires physical Android Chrome / iOS Safari HTTPS verification by user |

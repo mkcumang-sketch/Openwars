@@ -1,0 +1,25 @@
+{
+  "name": "lightwars-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n SERVER,WEB -c cyan,magenta \"npm run dev -w @lightwars/server\" \"npm run dev -w @lightwars/web\"",
+    "dev:server": "npm run dev -w @lightwars/server",
+    "dev:web": "npm run dev -w @lightwars/web",
+    "build": "npm run build -w @lightwars/shared && npm run build -w @lightwars/server && npm run build -w @lightwars/web",
+    "test": "npm run test -w @lightwars/shared && npm run test -w @lightwars/server",
+    "test:e2e": "playwright test",
+    "typecheck": "npm run typecheck -w @lightwars/shared && npm run typecheck -w @lightwars/server && npm run typecheck -w @lightwars/web"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.2",
+    "vite-plugin-mkcert": "^2.1.0"
+  }
+}

@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --ow-bg: #080808;
+  --ow-surface: #151515;
+  --ow-text: #ffffff;
+  --ow-muted: #a0a0a0;
+  --ow-border: #303030;
+  --target-size: 44px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  background-color: var(--ow-bg);
+  color: var(--ow-text);
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-hud {
+  font-family: Helvetica, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-tech {
+  font-family: Helvetica, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+:where(button, [role="button"], input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-block-size: var(--target-size);
+}
+
+.ow-card {
+  background-color: #151515;
+  border: 1px solid #303030;
+}
+
+.ow-hud-pill {
+  background-color: rgba(21, 21, 21, 0.9);
+  border: 1px solid #303030;
+}
+
+.ow-btn-primary {
+  background-color: #ffffff;
+  color: #080808;
+  border: 1px solid #ffffff;
+  font-weight: 700;
+}
+
+.ow-btn-primary:hover {
+  background-color: #e6e6e6;
+}
+
+.ow-btn-secondary {
+  background-color: #151515;
+  color: #ffffff;
+  border: 1px solid #303030;
+  font-weight: 600;
+}
+
+.ow-btn-secondary:hover {
+  border-color: #ffffff;
+}
+
+.no-select {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .hud-landscape-compact {
+    padding-top: max(0.35rem, env(safe-area-inset-top, 0px));
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  }
+}

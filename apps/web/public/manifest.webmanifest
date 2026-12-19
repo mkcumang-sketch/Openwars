@@ -1,0 +1,18 @@
+{
+  "name": "OPENWAR",
+  "short_name": "OPENWAR",
+  "description": "Mobile-first real-time optical camera multiplayer combat.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#080808",
+  "theme_color": "#080808",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

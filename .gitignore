@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+accounts.json
+apps/server/data/
+.vercel/
+test-results/
+playwright-report/
+.DS_Store
+*.log
