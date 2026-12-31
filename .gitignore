@@ -16,3 +16,11 @@ playwright-report/
 *.log
 .agents/
 skills-lock.json
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+apps/**/.env
+apps/**/.env.*
+!apps/**/.env.example
