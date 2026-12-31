@@ -1,0 +1,28 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.4",
+  "Category": "Games",
+  "Description": "DRONE INVASION — Photorealistic first-person AR/3D drone survival shooter targeting Windows, Android, and iOS.",
+  "Modules": [
+    {
+      "Name": "DroneInvasion",
+      "Type": "Runtime",
+      "LoadingPhase": "Default",
+      "AdditionalDependencies": [
+        "Engine",
+        "AIModule",
+        "UMG",
+        "EnhancedInput"
+      ]
+    }
+  ],
+  "Plugins": [
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "CommonUI", "Enabled": true },
+    { "Name": "GameplayAbilities", "Enabled": false },
+    { "Name": "Niagara", "Enabled": true },
+    { "Name": "GoogleARCore", "Enabled": true, "SupportedTargetPlatforms": ["Android"] },
+    { "Name": "AppleARKit", "Enabled": true, "SupportedTargetPlatforms": ["IOS"] },
+    { "Name": "OnlineSubsystemUtils", "Enabled": true }
+  ]
+}

@@ -19,8 +19,11 @@ import {
   WEAPONS,
   addVec3,
   clamp,
+  computeWeaponDamageWithFalloff,
   normalizeVec3,
+  rayArenaObstaclesDistance,
   rayConeHitsSphere,
+  resolveObstacleCollisions,
   scaleVec3,
   type ArenaPickupState,
   type EnemyClass,
@@ -104,6 +107,8 @@ export class SoloCombatEngine {
   private nextWaveAt = 0;
   private bannerClearAt = Date.now() + 2600;
   private droneSeq = 1;
+  private waveTotalEnemies = 5;
+  private lastPlayerYaw = 0;
   private ended = false;
 
   constructor(startWave = 1, weaponId: WeaponId = 'pulse') {
@@ -188,8 +193,24 @@ export class SoloCombatEngine {
       shotsFired: this.shotsFired,
       shotsHit: this.shotsHit,
       enemiesRemaining: this.drones.length,
+      waveTotalEnemies: Math.max(this.waveTotalEnemies, this.drones.length, 1),
+      radarBlips: this.drones.map((d) => {
+        const wx = d.position.x - this.playerPos.x;
+        const wz = d.position.z - this.playerPos.z;
+        const cosY = Math.cos(-this.lastPlayerYaw);
+        const sinY = Math.sin(-this.lastPlayerYaw);
+        const rx = wx * cosY - wz * sinY;
+        const rz = wx * sinY + wz * cosY;
+        const range = 14;
+        return {
+          id: d.id,
+          dx: clamp(rx / range, -0.9, 0.9),
+          dy: clamp(rz / range, -0.9, 0.9),
+          isBoss: d.enemyClass === 'boss',
+        };
+      }),
       bossActive: Boolean(boss),
-      bossName: 'NEXUS-09 OVERLORD',
+      bossName: 'SPHERE-01 OVERLORD',
       bossHpPct: boss
         ? Math.round(((boss.hp + boss.shield) / (boss.maxHp + boss.maxShield)) * 100)
         : 0,
@@ -235,6 +256,7 @@ export class SoloCombatEngine {
     const shots: ShotVisualEvent[] = [];
     const kills: KillFeedEvent[] = [];
     let bestConfirm: HitConfirmEvent | null = null;
+    let shotLanded = false;
 
     for (let i = 0; i < spec.pellets; i++) {
       const pelletDir =
@@ -246,8 +268,9 @@ export class SoloCombatEngine {
               z: dir.z + (Math.random() - 0.5) * spec.spreadRad * 2,
             });
 
+      const wallHit = rayArenaObstaclesDistance(origin, pelletDir, spec.range);
       let hitDrone: SoloDrone | null = null;
-      let hitDist = spec.range;
+      let hitDist = wallHit ? wallHit.distance : spec.range;
       let hitCrit = false;
 
       for (const drone of this.drones) {
@@ -275,13 +298,15 @@ export class SoloCombatEngine {
         dir: pelletDir,
         endPoint: addVec3(origin, scaleVec3(pelletDir, hitDist)),
         hit: hitDrone !== null,
+        surface: hitDrone ? 'body' : wallHit?.surface,
         targetId: hitDrone?.id,
         timestamp: now,
       });
 
       if (hitDrone) {
-        this.shotsHit += 1;
-        const dmg = hitCrit ? spec.critDamage : spec.damage;
+        shotLanded = true;
+        const baseDmg = hitCrit ? spec.critDamage : spec.damage;
+        const dmg = computeWeaponDamageWithFalloff(baseDmg, hitDist, spec.range, this.weaponId);
         const shieldDmg = Math.min(hitDrone.shield, dmg);
         const hullDmg = Math.max(0, dmg - shieldDmg);
         hitDrone.shield = Math.max(0, hitDrone.shield - shieldDmg);
@@ -337,6 +362,9 @@ export class SoloCombatEngine {
       this.bannerClearAt = now + 2100;
     }
 
+    if (shotLanded) {
+      this.shotsHit += 1;
+    }
     return { accepted: true, shots, hitConfirm: bestConfirm, kills };
   }
 
@@ -348,6 +376,7 @@ export class SoloCombatEngine {
     now = Date.now()
   ): SoloStepOutput {
     const safeDt = clamp(dt, 0.001, 0.1);
+    this.lastPlayerYaw = yaw;
     let playerDamaged = false;
     let pickedUpMedkit = false;
 
@@ -373,6 +402,7 @@ export class SoloCombatEngine {
       if (len > 1e-4) {
         this.playerPos.x += (vx / len) * MAX_MOVE_SPEED * safeDt;
         this.playerPos.z += (vz / len) * MAX_MOVE_SPEED * safeDt;
+        this.playerPos = resolveObstacleCollisions(this.playerPos, 0.55);
         const dist = Math.hypot(this.playerPos.x, this.playerPos.z);
         if (dist > ARENA_RADIUS * 0.7) {
           const s = (ARENA_RADIUS * 0.7) / dist;
@@ -540,11 +570,12 @@ export class SoloCombatEngine {
   }
 
   private spawnWave(wave: number, now: number): void {
-    const isBossWave = wave % 3 === 0;
-    const count = isBossWave ? 2 + Math.floor(wave / 3) : Math.min(9, 2 + wave);
+    const isBossWave = wave % 3 === 0 || wave >= 5;
+    const count = wave === 1 ? 5 : isBossWave ? 3 + Math.floor(wave / 2) : Math.min(10, 3 + wave);
+    this.waveTotalEnemies = count + (isBossWave ? 1 : 0);
     this.waveBanner = isBossWave
-      ? `WARNING // WAVE ${wave} OVERLORD BOSS`
-      : `WAVE ${wave} // HOSTILES INBOUND`;
+      ? `WARNING • WAVE ${wave} BOSS INCOMING`
+      : `WAVE ${wave} • ${this.waveTotalEnemies} DRONES`;
     this.bannerClearAt = now + 2600;
 
     if (isBossWave) {
@@ -553,10 +584,10 @@ export class SoloCombatEngine {
       this.drones.push({
         id: `drone_${this.droneSeq++}`,
         enemyClass: 'boss',
-        position: { x: 0, y: 3.4, z: -14 },
+        position: { x: 0, y: 2.85, z: -8.4 },
         orbitAngle: -Math.PI / 2,
-        orbitRadius: 13.5,
-        baseHeight: 3.4,
+        orbitRadius: 7.8,
+        baseHeight: 2.85,
         orbitSpeed: 0.28,
         hp: scaledHp,
         maxHp: scaledHp,
@@ -573,9 +604,10 @@ export class SoloCombatEngine {
       if (wave >= 3 && i % 4 === 2) enemyClass = 'sentinel';
 
       const spec = ENEMY_SPECS[enemyClass];
-      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-      const radius = enemyClass === 'sentinel' ? 13.5 : enemyClass === 'interceptor' ? 11.5 : 10 + (i % 4);
-      const baseHeight = 1.8 + (i % 3) * 0.85;
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      // Keep drones visibly inside L_LivingRoom walls (±12m)
+      const radius = enemyClass === 'sentinel' ? 8.2 : enemyClass === 'interceptor' ? 7.2 : 6.4 + (i % 3) * 0.9;
+      const baseHeight = 1.65 + (i % 3) * 0.55;
 
       this.drones.push({
         id: `drone_${this.droneSeq++}`,

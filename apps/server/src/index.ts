@@ -98,7 +98,17 @@ export async function buildServer() {
     return { token, operator };
   });
 
-  fastify.post('/api/auth/register', async (request, reply) => {
+  fastify.post(
+    '/api/auth/register',
+    {
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+        },
+      },
+    },
+    async (request, reply) => {
     const parsed = RegisterAuthSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply
@@ -117,7 +127,17 @@ export async function buildServer() {
     return { token: res.token, operator: res.operator };
   });
 
-  fastify.post('/api/auth/login', async (request, reply) => {
+  fastify.post(
+    '/api/auth/login',
+    {
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+        },
+      },
+    },
+    async (request, reply) => {
     const parsed = LoginAuthSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply
@@ -202,7 +222,9 @@ export async function buildServer() {
 
     const parsed = SubmitSoloResultSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.code(400).send({ error: 'Invalid solo match summary' });
+      return reply
+        .code(400)
+        .send({ error: parsed.error.issues[0]?.message ?? 'Invalid solo match summary' });
     }
     await persistence.recordSoloResult(
       operator.id,

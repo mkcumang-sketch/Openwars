@@ -30,6 +30,7 @@ export interface WeaponRigidMesh {
     | 'weaponScopeGlass'
     | 'weaponReticleCrisp'
     | 'weaponFiberRed'
+    | 'weaponAccentGlow'
     | 'weaponEnergyCell';
 }
 
@@ -232,6 +233,12 @@ function buildAssaultRifle(): BuiltWeaponAsset {
   const magBase = makeBox(0.029, 0.01, 0.064, { pos: [0, -0.152, 0.006], rot: [0.18, 0, 0] });
   const brassRound = makeZCylinder(0.0045, 0.0045, 0.048, 8, [0, 0.014, -0.028]);
 
+  // Electric-cyan tactical rail indicator strips (left & right upper receiver + handguard)
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.0045, 0.14, { pos: [-0.023, 0.036, 0.025] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.0045, 0.12, { pos: [-0.026, 0.028, -0.22] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.0045, 0.12, { pos: [0.026, 0.028, -0.22] }));
+  pushPart(b, 'weaponFiberRed', makeBox(0.004, 0.008, 0.008, { pos: [0, 0.068, -0.34] }));
+
   return {
     id: 'pulse',
     staticMeshes: finalizeBuckets(b),
@@ -256,7 +263,7 @@ function buildAssaultRifle(): BuiltWeaponAsset {
     ventOrigin: [0, 0, 0],
     muzzlePos: [0, 0.028, -0.575],
     ejectPortPos: [0.024, 0.028, -0.015],
-    hipPose: { pos: [0.215, -0.195, 0.43], yaw: 0.085, roll: -0.025 },
+    hipPose: { pos: [0.185, -0.165, 0.37], yaw: 0.11, roll: -0.028 },
     adsPose: { pos: [0, -0.096, 0.34] },
     armoryCameraDist: 0.86,
     handAnchors: {
@@ -376,6 +383,11 @@ function buildTacticalSmg(): BuiltWeaponAsset {
   bakeTransform(stickPlate, { rot: [-0.16, 0, 0] });
   const topRound = makeZCylinder(0.004, 0.004, 0.03, 8, [0, 0.004, 0]);
 
+  // Electric-cyan CQB side rail & ammo-counter glow bars
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.005, 0.095, { pos: [-0.022, 0.034, -0.02] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.005, 0.095, { pos: [0.022, 0.034, -0.02] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.012, 0.005, 0.022, { pos: [0, 0.056, 0.088] }));
+
   return {
     id: 'blaster',
     staticMeshes: finalizeBuckets(b),
@@ -400,7 +412,7 @@ function buildTacticalSmg(): BuiltWeaponAsset {
     ventOrigin: [0, 0, 0],
     muzzlePos: [0, 0.024, -0.445],
     ejectPortPos: [0.024, 0.024, -0.035],
-    hipPose: { pos: [0.20, -0.185, 0.39], yaw: 0.105, roll: -0.035 },
+    hipPose: { pos: [0.175, -0.158, 0.34], yaw: 0.12, roll: -0.032 },
     adsPose: { pos: [0, -0.092, 0.31] },
     armoryCameraDist: 0.72,
     handAnchors: {
@@ -537,6 +549,11 @@ function buildCombatShotgun(): BuiltWeaponAsset {
   const loadShellHull = makeZCylinder(0.0088, 0.0088, 0.046, 12, [0, -0.005, -0.01]);
   const loadShellBrass = makeZCylinder(0.0094, 0.0094, 0.016, 12, [0, -0.005, 0.02]);
 
+  // Electric-cyan side receiver status bars + glowing muzzle shroud ring
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.005, 0.1, { pos: [-0.024, 0.032, -0.01] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.005, 0.1, { pos: [0.024, 0.032, -0.01] }));
+  pushPart(b, 'weaponFiberRed', makeBox(0.004, 0.007, 0.008, { pos: [0, 0.063, -0.525] }));
+
   return {
     id: 'scatter',
     staticMeshes: finalizeBuckets(b),
@@ -560,7 +577,7 @@ function buildCombatShotgun(): BuiltWeaponAsset {
     ventOrigin: [0, 0, 0],
     muzzlePos: [0, 0.028, -0.635],
     ejectPortPos: [0.024, 0.026, 0.01],
-    hipPose: { pos: [0.22, -0.195, 0.45], yaw: 0.09, roll: -0.028 },
+    hipPose: { pos: [0.19, -0.165, 0.385], yaw: 0.105, roll: -0.026 },
     adsPose: { pos: [0, -0.072, 0.34] },
     armoryCameraDist: 0.96,
     handAnchors: {
@@ -708,6 +725,11 @@ function buildPrecisionSniper(): BuiltWeaponAsset {
   const sniperMagBase = makeBox(0.03, 0.012, 0.084, { pos: [0, -0.072, 0.0] });
   const brassCart = makeZCylinder(0.0055, 0.0055, 0.06, 10, [0, 0.005, 0.0]);
 
+  // Electric-cyan rail capacitor strips along precision barrel shroud
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.0045, 0.16, { pos: [-0.024, 0.032, -0.24] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.0045, 0.16, { pos: [0.024, 0.032, -0.24] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.003, 0.0045, 0.12, { pos: [-0.023, 0.036, 0.02] }));
+
   return {
     id: 'rail',
     staticMeshes: finalizeBuckets(b),
@@ -732,7 +754,7 @@ function buildPrecisionSniper(): BuiltWeaponAsset {
     ventOrigin: [0, 0, 0],
     muzzlePos: [0, 0.024, -0.825],
     ejectPortPos: [0.024, 0.026, -0.01],
-    hipPose: { pos: [0.225, -0.20, 0.46], yaw: 0.075, roll: -0.022 },
+    hipPose: { pos: [0.195, -0.17, 0.4], yaw: 0.095, roll: -0.022 },
     adsPose: { pos: [0, -scopeY, 0.30] },
     armoryCameraDist: 1.24,
     handAnchors: {
@@ -865,6 +887,11 @@ function buildEnergyRifle(): BuiltWeaponAsset {
     ventPlates.push(makeBox(0.008, 0.022, 0.018, { pos: [0.028, 0.026, z], rot: [0, -0.25, 0] }));
   }
 
+  // Dual-tone energy rail highlights (cyan telemetry + orange containment accents)
+  pushPart(b, 'weaponAccentGlow', makeBox(0.0035, 0.005, 0.15, { pos: [-0.029, 0.042, -0.14] }));
+  pushPart(b, 'weaponAccentGlow', makeBox(0.0035, 0.005, 0.15, { pos: [0.029, 0.042, -0.14] }));
+  pushPart(b, 'weaponFiberRed', makeBox(0.008, 0.006, 0.04, { pos: [0, 0.056, -0.49] }));
+
   return {
     id: 'cannon',
     staticMeshes: finalizeBuckets(b),
@@ -889,7 +916,7 @@ function buildEnergyRifle(): BuiltWeaponAsset {
     ventOrigin: [0, 0, -0.08],
     muzzlePos: [0, 0.02, -0.565],
     ejectPortPos: [0.03, 0.026, -0.08],
-    hipPose: { pos: [0.22, -0.195, 0.43], yaw: 0.11, roll: -0.03 },
+    hipPose: { pos: [0.19, -0.165, 0.375], yaw: 0.12, roll: -0.028 },
     adsPose: { pos: [0, -0.074, 0.34] },
     armoryCameraDist: 0.94,
     handAnchors: {

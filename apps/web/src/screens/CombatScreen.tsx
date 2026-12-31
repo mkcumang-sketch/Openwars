@@ -48,10 +48,16 @@ export function CombatScreen() {
       sensitivityY: settings.sensitivityY,
       deadzoneDeg: settings.deadzoneDeg,
     });
+    motionController.setGyroEnabled(settings.aimMode === 'hybrid');
     motionController.setStatusListener((st) => setMotionStatus(st));
     audioEngine.setVolume(settings.volume);
     audioEngine.setMusicVolume(settings.musicVolume);
+    audioEngine.setVoiceVolume(settings.voiceVolume);
     audioEngine.startAmbience();
+    if (!settings.cameraEnabled) {
+      cameraEngine.stop();
+      setCameraState('idle', null);
+    }
 
     if (combatMode === 'solo') {
       soloEngineRef.current = new SoloCombatEngine(soloStartWave, selectedWeapon);
@@ -152,7 +158,9 @@ export function CombatScreen() {
   };
 
   const handleReload = () => {
-    audioEngine.playReload();
+    const activeW = useGameStore.getState().selectedWeapon;
+    audioEngine.playReload(WEAPONS[activeW].reloadDurationMs / 1000);
+    audioEngine.playVoiceCallout('Reloading');
     if (combatMode === 'solo') {
       soloEngineRef.current?.triggerReload();
       syncSoloHud();
@@ -165,6 +173,13 @@ export function CombatScreen() {
     if (useGameStore.getState().selectedWeapon === next) return;
     setSelectedWeapon(next);
     audioEngine.playWeaponSwitch();
+    useGameStore.getState().pushPopup({
+      kind: 'weapon',
+      title: `EQUIPPED ${WEAPONS[next].code}`,
+      subtitle: WEAPONS[next].name,
+      dedupeKey: 'weapon_switch',
+      durationMs: 1800,
+    });
     if (combatMode === 'solo') {
       soloEngineRef.current?.setWeapon(next);
       syncSoloHud();
@@ -253,6 +268,8 @@ export function CombatScreen() {
     if (combatMode === 'solo' && soloEngineRef.current) {
       const summary = soloEngineRef.current.buildSummary('extracted');
       if (operator) {
+        summary.players[0].playerId = operator.id;
+        summary.players[0].callsign = operator.callsign;
         await submitSoloResult(operator.token, {
           score: summary.players[0].score,
           kills: summary.players[0].kills,
@@ -273,6 +290,21 @@ export function CombatScreen() {
     }
   };
 
+  const handleRestartSolo = () => {
+    if (combatMode !== 'solo') return;
+    soloEngineRef.current = new SoloCombatEngine(soloStartWave, useGameStore.getState().selectedWeapon);
+    clearKillFeed();
+    useGameStore.getState().dismissPopup('low_hp');
+    useGameStore.getState().pushPopup({
+      kind: 'info',
+      title: 'MATCH RESTARTED',
+      dedupeKey: 'match_restart',
+      durationMs: 2000,
+    });
+    setPaused(false);
+    syncSoloHud();
+  };
+
   const handleToggleCamera = async () => {
     if (cameraStatus === 'active') {
       cameraEngine.stop();
@@ -285,7 +317,7 @@ export function CombatScreen() {
   };
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-[100dvw] overflow-hidden overscroll-none bg-[#080808] touch-none">
+    <div className="fixed inset-0 h-[100dvh] w-[100dvw] overflow-hidden overscroll-none bg-[#121512] touch-none">
       {/* Layer 0: Live Rear Camera Feed */}
       <video
         ref={(el) => {
@@ -303,9 +335,17 @@ export function CombatScreen() {
 
       {/* Tactical Fallback Backdrop when camera is denied, unavailable, or disabled */}
       {cameraStatus !== 'active' && (
-        <div className="fixed inset-0 z-0 flex flex-col items-center justify-end bg-[#080808] pb-36 text-center">
-          <div className="rounded border border-[#303030] bg-[#151515] px-3 py-1 text-xs text-[#A0A0A0]">
-            {cameraError ?? 'CAMERA FALLBACK ACTIVE'}
+        <div
+          className="fixed inset-0 z-0 flex flex-col items-center justify-end pb-40 text-center"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 25%, #162336 0%, #121512 62%, #07090E 100%)',
+          }}
+        >
+          <div className="ow-hud-pill rounded-full px-3 py-1 text-[11px] font-semibold text-[#A6AB9D]">
+            {!settings.cameraEnabled
+              ? 'Camera is off in Controls'
+              : (cameraError ?? 'Playing without camera')}
           </div>
         </div>
       )}
@@ -353,6 +393,7 @@ export function CombatScreen() {
         <PauseModal
           onResume={() => setPaused(false)}
           onLeave={handleLeaveMatch}
+          onRestart={combatMode === 'solo' ? handleRestartSolo : undefined}
           onToggleCamera={handleToggleCamera}
         />
       )}

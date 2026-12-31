@@ -33,7 +33,7 @@ function ArmoryStage({
 
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.12;
+    gl.toneMappingExposure = 1.22;
     gl.outputColorSpace = THREE.SRGBColorSpace;
 
     const envTex = createProceduralStudioEnv(gl);
@@ -75,8 +75,8 @@ function ArmoryStage({
     if (handle) {
       stepWeaponMechanicsAnimation(handle.parts, handle.asset, weaponId, mechanicsRef.current, now, dt);
       if (muzzleLightRef.current) {
-        const flashOn = now - mechanicsRef.current.shotAt < 65;
-        muzzleLightRef.current.intensity = flashOn ? 2.6 : 0;
+        const flashOn = now - mechanicsRef.current.shotAt < 75;
+        muzzleLightRef.current.intensity = flashOn ? 4.5 : 0;
         if (flashOn && handle.root) {
           const [mx, my, mz] = handle.asset.muzzlePos;
           muzzleLightRef.current.position
@@ -98,26 +98,27 @@ function ArmoryStage({
 
   return (
     <>
-      <color attach="background" args={['#0B0C0E']} />
-      <hemisphereLight args={['#F1F5F9', '#141619', 0.72]} />
-      <directionalLight position={[4.5, 6.5, 5]} intensity={2.1} color="#FFFFFF" />
-      <directionalLight position={[-5.5, 3.5, -4.5]} intensity={1.4} color="#CBD5E1" />
-      <directionalLight position={[0, -3, 3]} intensity={0.45} color="#9CA3AF" />
-      <pointLight ref={muzzleLightRef} intensity={0} distance={4.5} decay={2} color="#FFE4B5" />
+      <color attach="background" args={['#0B0E14']} />
+      <fog attach="fog" args={['#0B0E14', 2.4, 7.5]} />
+      <hemisphereLight args={['#94A3B8', '#0F172A', 0.85]} />
+      <directionalLight position={[4.5, 6.5, 5]} intensity={2.45} color="#FFF4E4" />
+      <directionalLight position={[-5.5, 3.5, -4.5]} intensity={1.7} color="#00E5FF" />
+      <directionalLight position={[0, -2.5, 3.5]} intensity={0.65} color="#FF6B00" />
+      <pointLight ref={muzzleLightRef} intensity={0} distance={5.5} decay={2} color="#FFAD42" />
 
       {/* Technical calibration plinth below weapon */}
       <group position={[0, -0.24, 0]}>
         <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.72, 48]} />
-          <meshStandardMaterial color="#121316" metalness={0.5} roughness={0.65} />
+          <circleGeometry args={[0.76, 56]} />
+          <meshStandardMaterial color="#111824" metalness={0.62} roughness={0.48} />
         </mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-          <ringGeometry args={[0.48, 0.486, 48]} />
-          <meshBasicMaterial color="#303030" side={THREE.DoubleSide} />
+          <ringGeometry args={[0.48, 0.492, 56]} />
+          <meshBasicMaterial color="#00E5FF" transparent opacity={0.55} side={THREE.DoubleSide} />
         </mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-          <ringGeometry args={[0.7, 0.708, 64]} />
-          <meshBasicMaterial color="#40444C" side={THREE.DoubleSide} />
+          <ringGeometry args={[0.71, 0.722, 64]} />
+          <meshBasicMaterial color="#38BDF8" transparent opacity={0.35} side={THREE.DoubleSide} />
         </mesh>
       </group>
 

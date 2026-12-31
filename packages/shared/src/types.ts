@@ -147,7 +147,17 @@ export interface ShotVisualEvent {
   dir: Vec3;
   endPoint: Vec3;
   hit: boolean;
+  surface?: 'body' | 'wall' | 'ground';
   targetId?: string;
+  timestamp: number;
+}
+
+export interface DamageDirectionEvent {
+  attackerId: string;
+  attackerPos: Vec3;
+  damage: number;
+  crit: boolean;
+  killed: boolean;
   timestamp: number;
 }
 

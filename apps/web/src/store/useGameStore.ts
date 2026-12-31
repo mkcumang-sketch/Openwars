@@ -34,6 +34,29 @@ export type ScreenId =
 
 export type AimMode = 'hybrid' | 'touch' | 'joystick';
 export type QualityMode = 'low' | 'medium' | 'high';
+export type PopupKind =
+  | 'info'
+  | 'room'
+  | 'kill'
+  | 'headshot'
+  | 'low-health'
+  | 'ammo'
+  | 'reload'
+  | 'health'
+  | 'weapon'
+  | 'connection'
+  | 'respawn';
+
+export interface PopupNotification {
+  id: string;
+  kind: PopupKind;
+  title: string;
+  subtitle?: string;
+  critical?: boolean;
+  dedupeKey?: string;
+  durationMs: number;
+  createdAt: number;
+}
 
 export interface OperatorSession {
   id: string;
@@ -50,7 +73,9 @@ export interface GameSettings {
   quality: QualityMode;
   volume: number;
   musicVolume: number;
+  voiceVolume: number;
   cameraEnabled: boolean;
+  notificationsEnabled: boolean;
 }
 
 export interface SoloLiveState {
@@ -74,6 +99,8 @@ export interface SoloLiveState {
   shotsFired: number;
   shotsHit: number;
   enemiesRemaining: number;
+  waveTotalEnemies: number;
+  radarBlips: Array<{ id: string; dx: number; dy: number; isBoss: boolean }>;
   bossActive: boolean;
   bossName: string;
   bossHpPct: number;
@@ -107,6 +134,7 @@ interface GameStoreState {
   roomNotices: RoomNoticeEvent[];
   recentShots: ShotVisualEvent[];
   hitMarker: { crit: boolean; hitZone: 'head' | 'body'; killed: boolean; timestamp: number } | null;
+  damageIndicator: { angleRad: number; crit: boolean; timestamp: number } | null;
   damageFlashAt: number;
   healFlashAt: number;
   targetLocked: boolean;
@@ -117,6 +145,7 @@ interface GameStoreState {
   leaderboard: LeaderboardEntry[];
   profile: PlayerProfile | null;
   bannerError: string | null;
+  popups: PopupNotification[];
 
   setScreen: (screen: ScreenId) => void;
   openArmory: (returnScreen: ScreenId) => void;
@@ -139,6 +168,7 @@ interface GameStoreState {
   pushRoomNotice: (notice: RoomNoticeEvent) => void;
   pushShotEvent: (shot: ShotVisualEvent) => void;
   triggerHitMarker: (confirm: HitConfirmEvent) => void;
+  triggerDamageIndicator: (angleRad: number, crit: boolean) => void;
   triggerDamageFlash: () => void;
   triggerHealFlash: () => void;
   setTargetLock: (locked: boolean, name?: string | null) => void;
@@ -147,7 +177,18 @@ interface GameStoreState {
   setLeaderboard: (entries: LeaderboardEntry[]) => void;
   setProfile: (profile: PlayerProfile | null) => void;
   setBannerError: (err: string | null) => void;
+  pushPopup: (opts: {
+    kind: PopupKind;
+    title: string;
+    subtitle?: string;
+    critical?: boolean;
+    dedupeKey?: string;
+    durationMs?: number;
+  }) => void;
+  dismissPopup: (idOrKey: string) => void;
 }
+
+const SETTINGS_STORAGE_KEY = 'lw_settings';
 
 const DEFAULT_SETTINGS: GameSettings = {
   sensitivityX: 1.15,
@@ -157,15 +198,65 @@ const DEFAULT_SETTINGS: GameSettings = {
   quality: 'medium',
   volume: 0.75,
   musicVolume: 0.35,
-  cameraEnabled: true,
+  voiceVolume: 0.65,
+  cameraEnabled: false,
+  notificationsEnabled: true,
 };
+
+function loadPersistedSettings(): GameSettings {
+  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    return {
+      sensitivityX:
+        typeof parsed.sensitivityX === 'number' ? Math.max(0.4, Math.min(2.4, parsed.sensitivityX)) : DEFAULT_SETTINGS.sensitivityX,
+      sensitivityY:
+        typeof parsed.sensitivityY === 'number' ? Math.max(0.4, Math.min(2.4, parsed.sensitivityY)) : DEFAULT_SETTINGS.sensitivityY,
+      deadzoneDeg:
+        typeof parsed.deadzoneDeg === 'number' ? Math.max(0, Math.min(2.5, parsed.deadzoneDeg)) : DEFAULT_SETTINGS.deadzoneDeg,
+      aimMode:
+        parsed.aimMode === 'hybrid' || parsed.aimMode === 'touch' || parsed.aimMode === 'joystick'
+          ? parsed.aimMode
+          : DEFAULT_SETTINGS.aimMode,
+      quality:
+        parsed.quality === 'low' || parsed.quality === 'medium' || parsed.quality === 'high'
+          ? parsed.quality
+          : DEFAULT_SETTINGS.quality,
+      volume:
+        typeof parsed.volume === 'number' ? Math.max(0, Math.min(1, parsed.volume)) : DEFAULT_SETTINGS.volume,
+      musicVolume:
+        typeof parsed.musicVolume === 'number' ? Math.max(0, Math.min(1, parsed.musicVolume)) : DEFAULT_SETTINGS.musicVolume,
+      voiceVolume:
+        typeof parsed.voiceVolume === 'number' ? Math.max(0, Math.min(1, parsed.voiceVolume)) : DEFAULT_SETTINGS.voiceVolume,
+      cameraEnabled:
+        typeof parsed.cameraEnabled === 'boolean' ? parsed.cameraEnabled : DEFAULT_SETTINGS.cameraEnabled,
+      notificationsEnabled:
+        typeof parsed.notificationsEnabled === 'boolean'
+          ? parsed.notificationsEnabled
+          : DEFAULT_SETTINGS.notificationsEnabled,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function savePersistedSettings(settings: GameSettings): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const useGameStore = create<GameStoreState>((set) => ({
   screen: 'splash',
   paused: false,
   combatMode: 'solo',
   operator: null,
-  settings: DEFAULT_SETTINGS,
+  settings: loadPersistedSettings(),
 
   cameraStatus: 'idle',
   cameraError: null,
@@ -187,6 +278,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   roomNotices: [],
   recentShots: [],
   hitMarker: null,
+  damageIndicator: null,
   damageFlashAt: 0,
   healFlashAt: 0,
   targetLocked: false,
@@ -197,13 +289,19 @@ export const useGameStore = create<GameStoreState>((set) => ({
   leaderboard: [],
   profile: null,
   bannerError: null,
+  popups: [],
 
   setScreen: (screen) => set({ screen, bannerError: null }),
   openArmory: (armoryReturnScreen) => set({ screen: 'armory', armoryReturnScreen, bannerError: null }),
   setPaused: (paused) => set({ paused }),
   setCombatMode: (combatMode) => set({ combatMode }),
   setOperator: (operator) => set({ operator }),
-  updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+  updateSettings: (patch) =>
+    set((s) => {
+      const next = { ...s.settings, ...patch };
+      savePersistedSettings(next);
+      return { settings: next };
+    }),
   setCameraState: (cameraStatus, cameraError = null) => set({ cameraStatus, cameraError }),
   setMotionStatus: (motionStatus) => set({ motionStatus }),
   setGpsState: (gpsStatus, geohashCell = null, gpsError = null) =>
@@ -228,6 +326,8 @@ export const useGameStore = create<GameStoreState>((set) => ({
         timestamp: Date.now(),
       },
     }),
+  triggerDamageIndicator: (angleRad, crit) =>
+    set({ damageIndicator: { angleRad, crit, timestamp: Date.now() } }),
   triggerDamageFlash: () => set({ damageFlashAt: Date.now() }),
   triggerHealFlash: () => set({ healFlashAt: Date.now() }),
   setTargetLock: (targetLocked, lockedTargetName = null) =>
@@ -237,4 +337,26 @@ export const useGameStore = create<GameStoreState>((set) => ({
   setLeaderboard: (leaderboard) => set({ leaderboard }),
   setProfile: (profile) => set({ profile }),
   setBannerError: (bannerError) => set({ bannerError }),
+  pushPopup: (opts) =>
+    set((s) => {
+      const now = Date.now();
+      const filtered = opts.dedupeKey
+        ? s.popups.filter((p) => p.dedupeKey !== opts.dedupeKey)
+        : s.popups;
+      const next: PopupNotification = {
+        id: `p_${now}_${Math.random().toString(36).slice(2, 7)}`,
+        kind: opts.kind,
+        title: opts.title,
+        subtitle: opts.subtitle,
+        critical: opts.critical,
+        dedupeKey: opts.dedupeKey,
+        durationMs: opts.durationMs ?? 2500,
+        createdAt: now,
+      };
+      return { popups: [next, ...filtered].slice(0, 6) };
+    }),
+  dismissPopup: (idOrKey) =>
+    set((s) => ({
+      popups: s.popups.filter((p) => p.id !== idOrKey && p.dedupeKey !== idOrKey),
+    })),
 }));

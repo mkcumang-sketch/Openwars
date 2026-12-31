@@ -28,6 +28,8 @@ export class MotionController {
 
   private gyroYawOffset = 0;
   private gyroPitchOffset = 0;
+  private gyroEnabled = true;
+  private adsFovScale = 1.0;
   private touchYawOffset = 0;
   private touchPitchOffset = 0;
 
@@ -44,6 +46,22 @@ export class MotionController {
 
   setConfig(cfg: Partial<MotionConfig>): void {
     this.config = { ...this.config, ...cfg };
+  }
+
+  setGyroEnabled(enabled: boolean): void {
+    this.gyroEnabled = enabled;
+    if (!enabled) {
+      this.gyroYawOffset = 0;
+      this.gyroPitchOffset = 0;
+    }
+  }
+
+  /**
+   * Scales aim sensitivity with active FOV per fps-shooter skill:
+   * scale = tan(adsFov / 2) / tan(hipFov / 2)
+   */
+  setAdsFovScale(scale: number): void {
+    this.adsFovScale = clamp(scale, 0.25, 1.0);
   }
 
   setStatusListener(cb: ((status: MotionStatus) => void) | undefined): void {
@@ -123,8 +141,8 @@ export class MotionController {
   }
 
   applyTouchDelta(deltaXPx: number, deltaYPx: number): void {
-    const radPerPxX = 0.0045 * this.config.sensitivityX;
-    const radPerPxY = 0.0038 * this.config.sensitivityY;
+    const radPerPxX = 0.0045 * this.config.sensitivityX * this.adsFovScale;
+    const radPerPxY = 0.0038 * this.config.sensitivityY * this.adsFovScale;
     this.touchYawOffset = normalizeAngle(this.touchYawOffset - deltaXPx * radPerPxX);
     this.touchPitchOffset = clamp(this.touchPitchOffset - deltaYPx * radPerPxY, -1.25, 1.25);
   }
@@ -150,6 +168,7 @@ export class MotionController {
   }
 
   private handleOrientation = (ev: DeviceOrientationEvent): void => {
+    if (!this.gyroEnabled) return;
     if (ev.alpha === null || ev.beta === null || ev.gamma === null) {
       if (!this.hasReceivedSensorSample) {
         // Wait briefly before declaring unavailable unless desktop emits null values

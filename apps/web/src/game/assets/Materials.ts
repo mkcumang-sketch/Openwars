@@ -138,11 +138,11 @@ export function createProceduralStudioEnv(renderer: THREE.WebGLRenderer): THREE.
     pmrem.compileEquirectangularShader();
 
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#090A0C');
+    envScene.background = new THREE.Color('#0B0E14');
 
     const topPanel = new THREE.Mesh(
       new THREE.PlaneGeometry(16, 8),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFFFFF').multiplyScalar(2.4), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#F8FAFC').multiplyScalar(2.6), side: THREE.DoubleSide })
     );
     topPanel.position.set(0, 7, 0);
     topPanel.rotation.x = Math.PI / 2;
@@ -150,7 +150,7 @@ export function createProceduralStudioEnv(renderer: THREE.WebGLRenderer): THREE.
 
     const sideKey = new THREE.Mesh(
       new THREE.PlaneGeometry(10, 6),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color('#E8ECEF').multiplyScalar(1.9), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#FFF4E4').multiplyScalar(2.2), side: THREE.DoubleSide })
     );
     sideKey.position.set(7, 2.5, 4);
     sideKey.lookAt(0, 0, 0);
@@ -158,15 +158,23 @@ export function createProceduralStudioEnv(renderer: THREE.WebGLRenderer): THREE.
 
     const sideRim = new THREE.Mesh(
       new THREE.PlaneGeometry(12, 5),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color('#BCC2CA').multiplyScalar(1.4), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#00E5FF').multiplyScalar(1.65), side: THREE.DoubleSide })
     );
-    sideRim.position.set(-7.5, 2.0, -5);
+    sideRim.position.set(-7.5, 2.2, -5);
     sideRim.lookAt(0, 0, 0);
     envScene.add(sideRim);
 
+    const warmFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#FF6B00').multiplyScalar(0.55), side: THREE.DoubleSide })
+    );
+    warmFill.position.set(6, -1, -6);
+    warmFill.lookAt(0, 0, 0);
+    envScene.add(warmFill);
+
     const groundBounce = new THREE.Mesh(
       new THREE.PlaneGeometry(18, 18),
-      new THREE.MeshBasicMaterial({ color: '#1B1D21', side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: '#131A24', side: THREE.DoubleSide })
     );
     groundBounce.position.set(0, -5, 0);
     groundBounce.rotation.x = -Math.PI / 2;
@@ -221,6 +229,7 @@ export interface ProceduralMaterialBank {
   weaponScopeGlass: THREE.MeshPhysicalMaterial;
   weaponReticleCrisp: THREE.MeshBasicMaterial;
   weaponFiberRed: THREE.MeshBasicMaterial;
+  weaponAccentGlow: THREE.MeshStandardMaterial;
   weaponEnergyCell: THREE.MeshStandardMaterial;
   weaponMuzzleFlash: THREE.MeshBasicMaterial;
   gloveCloth: THREE.MeshStandardMaterial;
@@ -242,57 +251,59 @@ export function getProceduralMaterials(): ProceduralMaterialBank {
 
   cachedMaterials = {
     hullCarbon: new THREE.MeshStandardMaterial({
-      color: '#17191D',
+      color: '#131A24',
       metalness: 0.78,
-      roughness: 0.36,
+      roughness: 0.34,
       bumpMap: brushedTexture ?? undefined,
       bumpScale: 0.0025,
     }),
     hullTitanium: new THREE.MeshStandardMaterial({
-      color: '#343840',
+      color: '#3A4759',
       metalness: 0.86,
-      roughness: 0.28,
+      roughness: 0.26,
       bumpMap: brushedTexture ?? undefined,
       bumpScale: 0.002,
     }),
     hullCrimsonArmor: new THREE.MeshStandardMaterial({
-      color: '#2A1619',
-      metalness: 0.74,
-      roughness: 0.32,
+      color: '#3B1B12',
+      metalness: 0.76,
+      roughness: 0.3,
       bumpMap: brushedTexture ?? undefined,
-      bumpScale: 0.002,
+      bumpScale: 0.0022,
     }),
     opticGlass: new THREE.MeshBasicMaterial({
-      color: '#DCE4EA',
+      color: '#7DD3FC',
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.28,
     }),
-    glowCyan: new THREE.MeshBasicMaterial({ color: '#E2E8EE' }),
+    glowCyan: new THREE.MeshBasicMaterial({ color: '#00E5FF' }),
     glowEmerald: new THREE.MeshBasicMaterial({ color: '#10B981' }),
-    glowOrange: new THREE.MeshBasicMaterial({ color: '#F59E0B' }),
-    glowRed: new THREE.MeshBasicMaterial({ color: '#EF4444' }),
-    glowAmber: new THREE.MeshBasicMaterial({ color: '#F59E0B' }),
-    glowWhite: new THREE.MeshBasicMaterial({ color: '#FFF8EB' }),
+    glowOrange: new THREE.MeshBasicMaterial({ color: '#FF9A1F' }),
+    glowRed: new THREE.MeshBasicMaterial({ color: '#FF2A2A' }),
+    glowAmber: new THREE.MeshBasicMaterial({ color: '#FFB020' }),
+    glowWhite: new THREE.MeshBasicMaterial({ color: '#FFFDF5' }),
     teamCyan: new THREE.MeshStandardMaterial({
-      color: '#D4D8DE',
-      emissive: '#30343B',
-      metalness: 0.72,
-      roughness: 0.28,
+      color: '#00B8D4',
+      emissive: '#00566A',
+      emissiveIntensity: 0.85,
+      metalness: 0.76,
+      roughness: 0.26,
     }),
     teamCrimson: new THREE.MeshStandardMaterial({
-      color: '#C8283A',
-      emissive: '#470A12',
-      metalness: 0.72,
-      roughness: 0.28,
+      color: '#FF6B00',
+      emissive: '#7A2A00',
+      emissiveIntensity: 0.9,
+      metalness: 0.76,
+      roughness: 0.26,
     }),
     teamNeutral: new THREE.MeshStandardMaterial({
-      color: '#B8893A',
-      emissive: '#45300F',
+      color: '#D97706',
+      emissive: '#592B00',
       metalness: 0.72,
       roughness: 0.28,
     }),
     shieldHex: new THREE.MeshBasicMaterial({
-      color: '#E5E7EB',
+      color: '#00E5FF',
       map: hexTexture ?? undefined,
       transparent: true,
       opacity: 0.28,
@@ -301,7 +312,7 @@ export function getProceduralMaterials(): ProceduralMaterialBank {
       side: THREE.DoubleSide,
     }),
     shieldHexRed: new THREE.MeshBasicMaterial({
-      color: '#EF4444',
+      color: '#FF6B00',
       map: hexTexture ?? undefined,
       transparent: true,
       opacity: 0.34,
@@ -310,9 +321,9 @@ export function getProceduralMaterials(): ProceduralMaterialBank {
       side: THREE.DoubleSide,
     }),
     shockwaveRing: new THREE.MeshBasicMaterial({
-      color: '#FFFFFF',
+      color: '#00E5FF',
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.75,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -326,122 +337,128 @@ export function getProceduralMaterials(): ProceduralMaterialBank {
       side: THREE.DoubleSide,
     }),
 
-    // --- AAA Weapon Materials ---
+    // --- High-Readability Matte-Black Tactical Rifle PBR Materials ---
     weaponAnodized: new THREE.MeshStandardMaterial({
-      color: '#22262C',
+      color: '#2B313A',
       metalness: 0.72,
-      roughness: 0.38,
-      roughnessMap: brushedTexture ?? undefined,
-      bumpMap: brushedTexture ?? undefined,
-      bumpScale: 0.0018,
-    }),
-    weaponGunmetal: new THREE.MeshStandardMaterial({
-      color: '#3A404A',
-      metalness: 0.84,
-      roughness: 0.28,
+      roughness: 0.34,
       roughnessMap: brushedTexture ?? undefined,
       bumpMap: brushedTexture ?? undefined,
       bumpScale: 0.0022,
     }),
-    weaponSteel: new THREE.MeshStandardMaterial({
-      color: '#464B54',
-      metalness: 0.92,
-      roughness: 0.24,
+    weaponGunmetal: new THREE.MeshStandardMaterial({
+      color: '#4B5563',
+      metalness: 0.84,
+      roughness: 0.26,
+      roughnessMap: brushedTexture ?? undefined,
       bumpMap: brushedTexture ?? undefined,
-      bumpScale: 0.0015,
+      bumpScale: 0.0024,
+    }),
+    weaponSteel: new THREE.MeshStandardMaterial({
+      color: '#6A7686',
+      metalness: 0.9,
+      roughness: 0.22,
+      bumpMap: brushedTexture ?? undefined,
+      bumpScale: 0.0016,
     }),
     weaponChromeBolt: new THREE.MeshStandardMaterial({
-      color: '#888E98',
-      metalness: 0.96,
-      roughness: 0.16,
+      color: '#CBD5E1',
+      metalness: 0.95,
+      roughness: 0.14,
       bumpMap: brushedTexture ?? undefined,
       bumpScale: 0.001,
     }),
     weaponPolymer: new THREE.MeshStandardMaterial({
-      color: '#141517',
+      color: '#20262E',
+      metalness: 0.14,
+      roughness: 0.62,
+      bumpMap: stippleTexture ?? undefined,
+      bumpScale: 0.0016,
+    }),
+    weaponGrip: new THREE.MeshStandardMaterial({
+      color: '#191E26',
       metalness: 0.08,
       roughness: 0.78,
       bumpMap: stippleTexture ?? undefined,
-      bumpScale: 0.0012,
-    }),
-    weaponGrip: new THREE.MeshStandardMaterial({
-      color: '#101113',
-      metalness: 0.04,
-      roughness: 0.88,
-      bumpMap: stippleTexture ?? undefined,
-      bumpScale: 0.0042,
+      bumpScale: 0.0046,
     }),
     weaponRubber: new THREE.MeshStandardMaterial({
-      color: '#0B0C0E',
-      metalness: 0.02,
-      roughness: 0.95,
+      color: '#0A0D12',
+      metalness: 0.04,
+      roughness: 0.94,
     }),
     weaponTitaniumWarm: new THREE.MeshStandardMaterial({
-      color: '#5C574F',
+      color: '#6C6459',
       metalness: 0.88,
-      roughness: 0.28,
+      roughness: 0.25,
       bumpMap: brushedTexture ?? undefined,
-      bumpScale: 0.0016,
+      bumpScale: 0.0018,
     }),
     weaponBrass: new THREE.MeshStandardMaterial({
-      color: '#A98A4F',
-      metalness: 0.9,
-      roughness: 0.26,
+      color: '#C59A4A',
+      metalness: 0.92,
+      roughness: 0.24,
     }),
     weaponShellHull: new THREE.MeshStandardMaterial({
-      color: '#5A1B1E',
-      metalness: 0.12,
-      roughness: 0.56,
+      color: '#9A2B14',
+      metalness: 0.14,
+      roughness: 0.5,
     }),
     weaponScopeGlass: new THREE.MeshPhysicalMaterial({
-      color: '#121B1F',
+      color: '#082633',
       metalness: 0.18,
-      roughness: 0.05,
+      roughness: 0.04,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      reflectivity: 0.95,
+      clearcoatRoughness: 0.03,
+      reflectivity: 0.96,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.58,
     }),
     weaponReticleCrisp: new THREE.MeshBasicMaterial({
-      color: '#FFFFFF',
-      transparent: true,
-      opacity: 0.88,
+      color: '#FF2A2A',
+      transparent: false,
     }),
     weaponFiberRed: new THREE.MeshBasicMaterial({
-      color: '#DC2626',
+      color: '#FF5522',
+    }),
+    weaponAccentGlow: new THREE.MeshStandardMaterial({
+      color: '#5B6652',
+      emissive: '#3D2A14',
+      emissiveIntensity: 0.45,
+      metalness: 0.52,
+      roughness: 0.42,
     }),
     weaponEnergyCell: new THREE.MeshStandardMaterial({
-      color: '#D98A36',
-      emissive: '#B85D14',
-      emissiveIntensity: 0.95,
+      color: '#FF8A2B',
+      emissive: '#FF6B00',
+      emissiveIntensity: 1.35,
       metalness: 0.3,
-      roughness: 0.25,
+      roughness: 0.22,
     }),
     weaponMuzzleFlash: new THREE.MeshBasicMaterial({
-      color: '#FFF1D0',
+      color: '#FFD27A',
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.95,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
     gloveCloth: new THREE.MeshStandardMaterial({
-      color: '#191B1E',
-      metalness: 0.04,
-      roughness: 0.9,
+      color: '#2A313A',
+      metalness: 0.08,
+      roughness: 0.78,
       bumpMap: stippleTexture ?? undefined,
-      bumpScale: 0.0028,
+      bumpScale: 0.003,
     }),
     gloveLeather: new THREE.MeshStandardMaterial({
-      color: '#111214',
-      metalness: 0.08,
-      roughness: 0.72,
+      color: '#1E232A',
+      metalness: 0.14,
+      roughness: 0.58,
     }),
     gloveArmor: new THREE.MeshStandardMaterial({
-      color: '#26292E',
-      metalness: 0.25,
-      roughness: 0.55,
+      color: '#46505E',
+      metalness: 0.55,
+      roughness: 0.34,
     }),
 
     hexTexture,

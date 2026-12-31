@@ -129,8 +129,8 @@ export function AuthScreen() {
 
   return (
     <ScreenShell
-      title="OPERATOR LOGIN"
-      subtitle="Authenticate before entering combat"
+      title="Sign In"
+      subtitle="Pick a name or sign in to save your stats"
       onBack={() => setScreen('splash')}
     >
       <div className="ow-card rounded-lg p-1.5">
@@ -165,17 +165,17 @@ export function AuthScreen() {
       {tab === 'callsign' ? (
         <form onSubmit={handleGuestSubmit} className="ow-card flex flex-col gap-4 rounded-lg p-5">
           <div className="flex items-start gap-3">
-            <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#FFFFFF]" aria-hidden="true" />
+            <UserCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#F2EFE8]" aria-hidden="true" />
             <div>
-              <h2 className="text-base font-bold text-[#FFFFFF]">Instant Deployment</h2>
-              <p className="mt-1 text-sm text-[#A0A0A0]">
+              <h2 className="text-base font-bold text-[#F2EFE8]">Quick Play</h2>
+              <p className="mt-1 text-sm text-[#A6AB9D]">
                 Issues a server-signed bearer token for multiplayer rooms and match telemetry.
               </p>
             </div>
           </div>
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#A6AB9D]">
               Callsign (letters, numbers, - or _)
             </span>
             <input
@@ -184,7 +184,7 @@ export function AuthScreen() {
               onChange={(e) => setCallsign(e.target.value)}
               placeholder="VIPER_01"
               maxLength={18}
-              className="rounded-md border border-[#303030] bg-[#080808] px-3.5 py-3 text-base text-[#FFFFFF] outline-none focus:border-[#FFFFFF]"
+              className="rounded-md border border-slate-400/20 bg-[#121512] px-3.5 py-3 text-base text-[#F2EFE8] outline-none focus:border-[#D96B27]"
             />
           </label>
 
@@ -193,18 +193,18 @@ export function AuthScreen() {
             disabled={loading}
             className="ow-btn-primary flex h-12 items-center justify-center rounded-md text-base disabled:opacity-50"
           >
-            {loading ? 'AUTHENTICATING...' : 'ENTER COMBAT NETWORK'}
+            {loading ? 'AUTHENTICATING...' : 'START PLAYING'}
           </button>
         </form>
       ) : (
         <form onSubmit={handleAccountAuth} className="ow-card flex flex-col gap-4 rounded-lg p-5">
           <div className="flex items-start gap-3">
-            <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[#FFFFFF]" aria-hidden="true" />
+            <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[#F2EFE8]" aria-hidden="true" />
             <div>
-              <h2 className="text-base font-bold text-[#FFFFFF]">
+              <h2 className="text-base font-bold text-[#F2EFE8]">
                 {isSignUp ? 'Create Account' : 'Sign In With Password'}
               </h2>
-              <p className="mt-1 text-sm text-[#A0A0A0]">
+              <p className="mt-1 text-sm text-[#A6AB9D]">
                 {supabaseEnabled
                   ? 'Authenticated via Supabase Auth.'
                   : 'Authenticated via OPENWAR custom password auth.'}
@@ -214,7 +214,7 @@ export function AuthScreen() {
 
           {isSignUp && (
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[#A6AB9D]">
                 Callsign
               </span>
               <input
@@ -224,13 +224,13 @@ export function AuthScreen() {
                 onChange={(e) => setCallsign(e.target.value)}
                 placeholder="NOVA_STRIKE"
                 maxLength={18}
-                className="rounded-md border border-[#303030] bg-[#080808] px-3.5 py-3 text-base text-[#FFFFFF] outline-none focus:border-[#FFFFFF]"
+                className="rounded-md border border-slate-400/20 bg-[#121512] px-3.5 py-3 text-base text-[#F2EFE8] outline-none focus:border-[#D96B27]"
               />
             </label>
           )}
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#A6AB9D]">
               {isSignUp ? 'Email' : 'Email or Callsign'}
             </span>
             <input
@@ -239,12 +239,12 @@ export function AuthScreen() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="operator@openwar.gg"
-              className="rounded-md border border-[#303030] bg-[#080808] px-3.5 py-3 text-base text-[#FFFFFF] outline-none focus:border-[#FFFFFF]"
+              className="rounded-md border border-slate-400/20 bg-[#121512] px-3.5 py-3 text-base text-[#F2EFE8] outline-none focus:border-[#D96B27]"
             />
           </label>
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#A0A0A0]">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#A6AB9D]">
               Password
             </span>
             <input
@@ -254,12 +254,12 @@ export function AuthScreen() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 6 characters"
-              className="rounded-md border border-[#303030] bg-[#080808] px-3.5 py-3 text-base text-[#FFFFFF] outline-none focus:border-[#FFFFFF]"
+              className="rounded-md border border-slate-400/20 bg-[#121512] px-3.5 py-3 text-base text-[#F2EFE8] outline-none focus:border-[#D96B27]"
             />
           </label>
 
           {infoMsg && (
-            <div className="ow-card rounded-md border-[#FFFFFF] p-3 text-sm text-[#FFFFFF]">
+            <div className="ow-card rounded-md border-[#D96B27] p-3 text-sm text-[#F2EFE8]">
               {infoMsg}
             </div>
           )}
@@ -278,15 +278,15 @@ export function AuthScreen() {
               setBannerError(null);
               setIsSignUp(!isSignUp);
             }}
-            className="text-center text-sm text-[#A0A0A0] underline"
+            className="text-center text-sm text-[#A6AB9D] underline"
           >
             {isSignUp ? 'Already have an account? Sign in' : 'Need an account? Register'}
           </button>
         </form>
       )}
 
-      <div className="ow-card flex items-center gap-3 rounded-lg px-4 py-3 text-sm text-[#A0A0A0]">
-        <Shield className="h-4 w-4 shrink-0 text-[#FFFFFF]" aria-hidden="true" />
+      <div className="ow-card flex items-center gap-3 rounded-lg px-4 py-3 text-sm text-[#A6AB9D]">
+        <Shield className="h-4 w-4 shrink-0 text-[#F2EFE8]" aria-hidden="true" />
         <span>Tokens are sent in WebSocket auth payloads and Authorization headers, never URLs.</span>
       </div>
     </ScreenShell>

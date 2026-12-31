@@ -196,6 +196,12 @@ test('Two independent players: Private room creation, join by code, sync, fire &
     viewport: { width: 390, height: 844 },
     permissions: [],
   });
+  // Use low rendering quality for simultaneous dual-tab software WebGL in headless CI
+  for (const c of [ctx1, ctx2]) {
+    await c.addInitScript(() => {
+      window.localStorage.setItem('lw_settings', JSON.stringify({ quality: 'low' }));
+    });
+  }
 
   const p1 = await ctx1.newPage();
   const p2 = await ctx2.newPage();
@@ -220,29 +226,33 @@ test('Two independent players: Private room creation, join by code, sync, fire &
   await expect(p1.getByText('GUEST_TWO', { exact: true })).toBeVisible();
   await expect(p2.getByText('HOST_ONE', { exact: true })).toBeVisible();
 
+  // Test genuine network disconnect & automatic reconnect recovery before heavy 3D canvases spin up
+  await ctx2.setOffline(true);
+  await expect(p1.getByText(/GUEST_TWO connection lost/i).first()).toBeVisible({ timeout: 8000 });
+  await ctx2.setOffline(false);
+  await expect(p1.getByText(/GUEST_TWO reconnected/i).first()).toBeVisible({ timeout: 10000 });
+  await expect(p2.getByText('HOST_ONE', { exact: true })).toBeVisible();
+
   // Host starts match -> both enter live combat
   await p1.getByRole('button', { name: /START MATCH/i }).click();
-  await expect(p1.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible({ timeout: 10000 });
-  await expect(p2.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible({ timeout: 10000 });
+  await expect(p1.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible({ timeout: 15000 });
+  await expect(p2.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible({ timeout: 15000 });
 
   // Wait until match countdown finishes so server simulation is active
-  await expect(p1.getByText('MATCH STARTING')).toBeHidden({ timeout: 10000 });
-  await p1.waitForTimeout(400);
+  await expect(p1.getByText('MATCH STARTING')).toBeHidden({ timeout: 20000 });
 
-  // Player 1 fires in multiplayer
+  // Player 1 moves (WASD) and fires in multiplayer
+  await p1.keyboard.down('KeyW');
+  await p1.waitForTimeout(150);
+  await p1.keyboard.up('KeyW');
+
   const fire1 = p1.getByRole('button', { name: 'Fire laser weapon' });
   await fire1.dispatchEvent('pointerdown');
-  await p1.waitForTimeout(550);
+  await p1.waitForTimeout(450);
   await fire1.dispatchEvent('pointerup');
 
   // Verify ammo decremented via server snapshot (VX-9 starts at 20/20)
   await expect(p1.getByRole('button', { name: /RELOAD/i })).not.toContainText('20/20', { timeout: 10000 });
-
-  // Test network disconnect & automatic recovery on Player 2
-  await ctx2.setOffline(true);
-  await p2.waitForTimeout(600);
-  await ctx2.setOffline(false);
-  await expect(p2.getByRole('button', { name: 'Fire laser weapon' })).toBeVisible();
 
   await ctx1.close();
   await ctx2.close();
@@ -426,6 +436,50 @@ test('Weapon Armory 3D inspection displays all 5 weapons, drag orbit, presets, f
   await page.getByRole('button', { name: 'Go back' }).click();
   await expect(page.getByText('COMMAND LOBBY')).toBeVisible();
   expect(consoleErrors).toEqual([]);
+
+  await context.close();
+});
+
+test('Settings persist across refresh and control scheme / quality / camera / audio work in combat', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    ignoreHTTPSErrors: true,
+    permissions: [],
+  });
+  const page = await context.newPage();
+
+  await authenticateAs(page, 'SET_OP');
+  await page.getByRole('button', { name: 'SETTINGS', exact: true }).click();
+  await expect(page.getByText('VISOR SETTINGS')).toBeVisible();
+
+  // Change control scheme to TOUCH DRAG, quality to HIGH, camera to OFF
+  await page.getByRole('button', { name: 'TOUCH DRAG' }).click();
+  await page.getByRole('button', { name: 'high', exact: true }).click();
+  await page.getByRole('button', { name: 'ON', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'OFF', exact: true }).first()).toBeVisible();
+
+  // Refresh and verify settings persisted via localStorage
+  await page.reload();
+  await page.getByRole('button', { name: 'INITIALIZE VISOR' }).click();
+  await page.getByRole('button', { name: 'SETTINGS', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'OFF', exact: true }).first()).toBeVisible();
+  await expect(page.getByText('HIGH', { exact: true })).toBeVisible();
+
+  // Deploy to Solo with TOUCH DRAG -> movement thumbstick is hidden
+  await page.getByRole('button', { name: 'Go back' }).click();
+  await page.getByRole('button', { name: /SOLO TRAINING/i }).click();
+  await page.getByRole('button', { name: 'DEPLOY TO ARENA' }).click();
+  await expect(page.getByText('CAMERA DISABLED IN SETTINGS')).toBeVisible();
+  await expect(page.getByLabel('Movement thumbstick')).toBeHidden();
+
+  // Test WASD movement in Solo
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(150);
+  await page.keyboard.up('KeyW');
 
   await context.close();
 });

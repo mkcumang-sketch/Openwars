@@ -71,7 +71,7 @@ export function MatchmakingScreen() {
 
   return (
     <ScreenShell
-      title="WORLDWIDE MATCH"
+      title="Multiplayer"
       subtitle="Public real-time combat arenas"
       onBack={() => setScreen('lobby')}
       rightSlot={
@@ -86,7 +86,7 @@ export function MatchmakingScreen() {
       }
     >
       <div className="ow-card flex flex-col gap-4 rounded-lg p-4">
-        <div className="text-sm font-bold text-[#FFFFFF]">COMBAT MODE</div>
+        <div className="text-sm font-bold text-[#F2EFE8]">COMBAT MODE</div>
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -96,7 +96,7 @@ export function MatchmakingScreen() {
             }`}
           >
             <div className="text-sm font-bold">FREE FOR ALL</div>
-            <div className={`mt-0.5 text-xs ${mode === 'ffa' ? 'text-[#080808]/75' : 'text-[#A0A0A0]'}`}>
+            <div className={`mt-0.5 text-xs ${mode === 'ffa' ? 'text-[#121512]/75' : 'text-[#A6AB9D]'}`}>
               Solo eliminations
             </div>
           </button>
@@ -108,16 +108,16 @@ export function MatchmakingScreen() {
             }`}
           >
             <div className="text-sm font-bold">TEAM DEATHMATCH</div>
-            <div className={`mt-0.5 text-xs ${mode === 'tdm' ? 'text-[#080808]/75' : 'text-[#A0A0A0]'}`}>
+            <div className={`mt-0.5 text-xs ${mode === 'tdm' ? 'text-[#121512]/75' : 'text-[#A6AB9D]'}`}>
               Team A vs Team B
             </div>
           </button>
         </div>
 
         <label className="flex flex-col gap-1.5">
-          <div className="flex justify-between text-xs font-semibold text-[#A0A0A0]">
+          <div className="flex justify-between text-xs font-semibold text-[#A6AB9D]">
             <span>ROOM CAPACITY</span>
-            <span className="text-[#FFFFFF]">{maxPlayers} PLAYERS</span>
+            <span className="text-[#F2EFE8]">{maxPlayers} PLAYERS</span>
           </div>
           <input
             type="range"
@@ -142,7 +142,7 @@ export function MatchmakingScreen() {
 
       <div className="ow-card flex flex-col gap-3 rounded-lg p-4">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-sm font-bold text-[#FFFFFF]">
+          <span className="flex items-center gap-1.5 text-sm font-bold text-[#F2EFE8]">
             <Users className="h-4 w-4" aria-hidden="true" />
             LIVE PUBLIC ROOMS
           </span>
@@ -150,7 +150,7 @@ export function MatchmakingScreen() {
         </div>
 
         {publicRooms.length === 0 ? (
-          <p className="py-2 text-sm text-[#A0A0A0]">
+          <p className="py-2 text-sm text-[#A6AB9D]">
             No public rooms open right now. Tap AUTO-MATCH QUEUE to open a live arena.
           </p>
         ) : (
@@ -158,11 +158,11 @@ export function MatchmakingScreen() {
             {publicRooms.map((r) => (
               <div
                 key={r.id}
-                className="flex items-center justify-between rounded-md border border-[#303030] bg-[#080808] px-3 py-2.5"
+                className="flex items-center justify-between rounded-md border border-slate-400/20 bg-[#121512] px-3 py-2.5"
               >
                 <div>
-                  <div className="text-sm font-bold text-[#FFFFFF]">{r.name}</div>
-                  <div className="text-xs text-[#A0A0A0]">
+                  <div className="text-sm font-bold text-[#F2EFE8]">{r.name}</div>
+                  <div className="text-xs text-[#A6AB9D]">
                     {r.mode.toUpperCase()} · {r.playerCount}/{r.maxPlayers} · {r.phase.toUpperCase()}
                   </div>
                 </div>

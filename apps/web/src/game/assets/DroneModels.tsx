@@ -5,11 +5,50 @@ import { PLAYER_EYE_HEIGHT, type EnemyClass, type PlayerState } from '@lightwars
 import type { SoloCombatEngine } from '../SoloEngine';
 import { getProceduralMaterials } from './Materials';
 
+function createStencilTexture(numberText: string, stripeColor: string, bgColor: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, size, size);
+
+  // Cream tactical stripe
+  ctx.fillStyle = stripeColor;
+  ctx.fillRect(0, 26, size, 24);
+  ctx.fillRect(0, 206, size, 12);
+
+  // Subtle grime & panel seam lines
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 8, size - 16, size - 16);
+
+  // Bold military stencil number
+  ctx.fillStyle = '#E8DFCF';
+  ctx.font = 'bold 118px Helvetica, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(numberText, size / 2, size / 2 + 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 interface DroneGeometries {
   scoutWing: THREE.ExtrudeGeometry;
   interceptorWing: THREE.ExtrudeGeometry;
   coreSphere: THREE.IcosahedronGeometry;
   coreHex: THREE.CylinderGeometry;
+  scoutHull: THREE.BoxGeometry;
+  ductRing: THREE.TorusGeometry;
+  rotorBlade: THREE.BoxGeometry;
+  antennaMast: THREE.CylinderGeometry;
+  turretBarrel: THREE.CylinderGeometry;
   thrusterCone: THREE.ConeGeometry;
   nacellePod: THREE.CapsuleGeometry;
   sentinelRing: THREE.TorusGeometry;
@@ -25,6 +64,35 @@ interface DroneGeometries {
 }
 
 let cachedDroneGeoms: DroneGeometries | null = null;
+let cachedScoutMat: THREE.MeshStandardMaterial | null = null;
+let cachedScoutTex: THREE.CanvasTexture | null = null;
+let cachedBossMat: THREE.MeshStandardMaterial | null = null;
+let cachedBossTex: THREE.CanvasTexture | null = null;
+
+function getDroneStencilMaterials(): {
+  scoutMat: THREE.MeshStandardMaterial;
+  bossMat: THREE.MeshStandardMaterial;
+} {
+  if (!cachedScoutMat) {
+    cachedScoutTex = createStencilTexture('96', '#F2E7CC', '#606B53');
+    cachedScoutMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      map: cachedScoutTex ?? undefined,
+      metalness: 0.56,
+      roughness: 0.36,
+    });
+  }
+  if (!cachedBossMat) {
+    cachedBossTex = createStencilTexture('01', '#C83B2B', '#3E4650');
+    cachedBossMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      map: cachedBossTex ?? undefined,
+      metalness: 0.84,
+      roughness: 0.24,
+    });
+  }
+  return { scoutMat: cachedScoutMat, bossMat: cachedBossMat };
+}
 
 function createSweptWingGeometry(span: number, sweep: number, chord: number): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
@@ -57,6 +125,9 @@ export function getDroneGeometries(): DroneGeometries {
   const nacellePod = new THREE.CapsuleGeometry(0.12, 0.38, 4, 8);
   nacellePod.rotateX(Math.PI / 2);
 
+  const turretBarrel = new THREE.CylinderGeometry(0.025, 0.025, 0.46, 8);
+  turretBarrel.rotateX(Math.PI / 2);
+
   const operatorVisorArc = new THREE.TorusGeometry(0.18, 0.045, 6, 12, Math.PI);
   operatorVisorArc.rotateX(Math.PI / 2);
 
@@ -65,6 +136,11 @@ export function getDroneGeometries(): DroneGeometries {
     interceptorWing: createSweptWingGeometry(0.95, 0.58, 0.28),
     coreSphere: new THREE.IcosahedronGeometry(0.32, 1),
     coreHex: new THREE.CylinderGeometry(0.45, 0.38, 0.34, 6),
+    scoutHull: new THREE.BoxGeometry(0.68, 0.42, 0.62),
+    ductRing: new THREE.TorusGeometry(0.34, 0.065, 8, 20),
+    rotorBlade: new THREE.BoxGeometry(0.56, 0.018, 0.085),
+    antennaMast: new THREE.CylinderGeometry(0.012, 0.02, 0.58, 8),
+    turretBarrel,
     thrusterCone,
     nacellePod,
     sentinelRing: new THREE.TorusGeometry(0.78, 0.065, 8, 24),
@@ -83,9 +159,18 @@ export function getDroneGeometries(): DroneGeometries {
 }
 
 export function disposeDroneGeometries(): void {
-  if (!cachedDroneGeoms) return;
-  Object.values(cachedDroneGeoms).forEach((g) => g.dispose());
-  cachedDroneGeoms = null;
+  if (cachedDroneGeoms) {
+    Object.values(cachedDroneGeoms).forEach((g) => g.dispose());
+    cachedDroneGeoms = null;
+  }
+  cachedScoutMat?.dispose();
+  cachedScoutTex?.dispose();
+  cachedBossMat?.dispose();
+  cachedBossTex?.dispose();
+  cachedScoutMat = null;
+  cachedScoutTex = null;
+  cachedBossMat = null;
+  cachedBossTex = null;
 }
 
 export function SoloDroneActor({
@@ -99,6 +184,8 @@ export function SoloDroneActor({
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const eyeRef = useRef<THREE.Mesh>(null);
+  const rotorLRef = useRef<THREE.Group>(null);
+  const rotorRRef = useRef<THREE.Group>(null);
   const ringARef = useRef<THREE.Mesh>(null);
   const ringBRef = useRef<THREE.Mesh>(null);
   const pylonOrbitRef = useRef<THREE.Group>(null);
@@ -106,6 +193,12 @@ export function SoloDroneActor({
 
   const geoms = useMemo(() => getDroneGeometries(), []);
   const mats = useMemo(() => getProceduralMaterials(), []);
+
+  const { scoutMat: oliveHullMat, bossMat: bossSphereMat } = useMemo(
+    () => getDroneStencilMaterials(),
+    []
+  );
+
   const baseEyeMat = enemyClass === 'sentinel' ? mats.glowAmber : mats.glowRed;
 
   useFrame((_, delta) => {
@@ -115,8 +208,11 @@ export function SoloDroneActor({
     rootRef.current.position.set(drone.position.x, drone.position.y, drone.position.z);
     rootRef.current.lookAt(0, PLAYER_EYE_HEIGHT, 0);
     if (enemyClass === 'interceptor') {
-      rootRef.current.rotateZ(Math.sin(Date.now() * 0.005 + drone.orbitAngle) * 0.32);
+      rootRef.current.rotateZ(Math.sin(Date.now() * 0.005 + drone.orbitAngle) * 0.28);
     }
+
+    if (rotorLRef.current) rotorLRef.current.rotation.y += delta * 28;
+    if (rotorRRef.current) rotorRRef.current.rotation.y -= delta * 28;
 
     if (eyeRef.current) {
       eyeRef.current.material = Date.now() < drone.hitFlashUntil ? mats.glowWhite : baseEyeMat;
@@ -138,11 +234,12 @@ export function SoloDroneActor({
     }
   });
 
+  // BOSS SPHERE DRONE ("01"): Weathered dark steel sphere + external roll-cage + crimson eye + dual quad-barrel pods
   if (enemyClass === 'boss') {
     return (
       <group ref={rootRef}>
-        <mesh geometry={geoms.coreHex} scale={[1.8, 1.8, 1.8]} material={mats.hullCrimsonArmor} />
-        <mesh ref={eyeRef} geometry={geoms.coreSphere} scale={[1.65, 1.65, 1.65]} material={baseEyeMat} />
+        <mesh geometry={geoms.coreSphere} scale={[3.2, 3.2, 3.2]} material={bossSphereMat} />
+        <mesh ref={eyeRef} position={[0, 0.04, 0.92]} geometry={geoms.coreSphere} scale={[0.92, 0.92, 0.45]} material={mats.glowRed} />
         <mesh ref={ringARef} geometry={geoms.bossRingOuter} material={mats.hullTitanium} />
         <mesh
           ref={ringBRef}
@@ -150,20 +247,28 @@ export function SoloDroneActor({
           rotation={[Math.PI / 3, 0, 0]}
           material={mats.hullCarbon}
         />
+        {/* Dual flank gatling gun pods */}
+        {[-1.35, 1.35].map((gx) => (
+          <group key={gx} position={[gx, -0.25, 0.2]}>
+            <mesh geometry={geoms.nacellePod} material={mats.hullTitanium} />
+            <mesh position={[-0.05, 0.04, 0.36]} geometry={geoms.turretBarrel} material={mats.weaponSteel} />
+            <mesh position={[0.05, -0.04, 0.36]} geometry={geoms.turretBarrel} material={mats.weaponSteel} />
+          </group>
+        ))}
         <group ref={pylonOrbitRef}>
           {[0, 1, 2, 3].map((i) => {
             const a = (i * Math.PI) / 2;
             return (
               <group key={i} position={[Math.cos(a) * 1.95, 0, Math.sin(a) * 1.95]}>
                 <mesh geometry={geoms.bossPylon} material={mats.hullTitanium} />
-                <mesh position={[0, 0.34, 0]} scale={[0.4, 0.4, 0.4]} material={mats.glowRed} geometry={geoms.coreSphere} />
+                <mesh position={[0, 0.34, 0]} scale={[0.35, 0.35, 0.35]} material={mats.glowRed} geometry={geoms.coreSphere} />
               </group>
             );
           })}
         </group>
         <mesh
           ref={shieldRef}
-          scale={[2.15, 2.15, 2.15]}
+          scale={[2.05, 2.05, 2.05]}
           geometry={geoms.shieldDome}
           material={mats.shieldHexRed}
         />
@@ -171,24 +276,36 @@ export function SoloDroneActor({
     );
   }
 
+  // HEAVY ATTACK DRONE (sentinel): Angular matte-slate chassis + shrouded rotors + tri-lens optic + under-slung minigun
   if (enemyClass === 'sentinel') {
     return (
       <group ref={rootRef}>
-        <mesh geometry={geoms.coreHex} material={mats.hullTitanium} />
-        <mesh ref={eyeRef} position={[0, 0, 0.34]} scale={[0.68, 0.68, 0.68]} geometry={geoms.coreSphere} material={baseEyeMat} />
+        <mesh geometry={geoms.coreHex} scale={[1.25, 0.9, 1.25]} material={mats.hullTitanium} />
+        <mesh ref={eyeRef} position={[0, 0.04, 0.44]} scale={[0.56, 0.56, 0.36]} geometry={geoms.coreSphere} material={mats.glowEmerald} />
+        <mesh position={[-0.18, 0.04, 0.42]} scale={[0.22, 0.22, 0.22]} geometry={geoms.coreSphere} material={mats.glowCyan} />
+        <mesh position={[0.18, 0.04, 0.42]} scale={[0.22, 0.22, 0.22]} geometry={geoms.coreSphere} material={mats.glowCyan} />
         <mesh ref={ringARef} geometry={geoms.sentinelRing} material={mats.hullCarbon} />
-        <mesh position={[-0.45, 0, 0.25]} geometry={geoms.sentinelHorn} material={mats.hullTitanium} />
-        <mesh position={[0.45, 0, 0.25]} geometry={geoms.sentinelHorn} material={mats.hullTitanium} />
+        <mesh position={[0, -0.34, 0.26]} geometry={geoms.turretBarrel} material={mats.weaponSteel} />
+        <mesh position={[-0.06, -0.38, 0.26]} geometry={geoms.turretBarrel} material={mats.weaponGunmetal} />
+        <mesh position={[0.06, -0.38, 0.26]} geometry={geoms.turretBarrel} material={mats.weaponGunmetal} />
+        {/* Side shrouded thrusters */}
+        {[-0.78, 0.78].map((sx) => (
+          <group key={sx} position={[sx, 0.08, 0]}>
+            <mesh rotation={[Math.PI / 2, 0, 0]} geometry={geoms.ductRing} material={mats.hullTitanium} />
+            <mesh scale={[0.75, 0.75, 0.2]} geometry={geoms.coreSphere} material={mats.glowCyan} />
+          </group>
+        ))}
         <mesh ref={shieldRef} geometry={geoms.shieldDome} material={mats.shieldHex} />
       </group>
     );
   }
 
+  // INTERCEPTOR DRONE: Sleek angular hunter with glowing red eye + twin wing nacelles
   if (enemyClass === 'interceptor') {
     return (
       <group ref={rootRef}>
         <mesh geometry={geoms.nacellePod} scale={[1.3, 0.9, 1.5]} material={mats.hullCrimsonArmor} />
-        <mesh ref={eyeRef} position={[0, 0, 0.42]} scale={[0.52, 0.52, 0.52]} geometry={geoms.coreSphere} material={baseEyeMat} />
+        <mesh ref={eyeRef} position={[0, 0, 0.42]} scale={[0.52, 0.52, 0.45]} geometry={geoms.coreSphere} material={baseEyeMat} />
         <mesh geometry={geoms.interceptorWing} material={mats.hullTitanium} />
         <mesh scale={[-1, 1, 1]} geometry={geoms.interceptorWing} material={mats.hullTitanium} />
         <mesh position={[-0.36, -0.08, -0.25]} geometry={geoms.thrusterCone} material={mats.glowRed} />
@@ -198,16 +315,62 @@ export function SoloDroneActor({
     );
   }
 
+  // SCOUT DRONE "96" (Vertical Slice Hero Enemy):
+  // Weathered olive/gunmetal chassis, stencil "96", twin ducted spinning rotors,
+  // concentric red weakpoint eye, tall rear red-tipped antenna, under-slung twin-barrel turret
   return (
-    <group ref={rootRef}>
-      <mesh geometry={geoms.coreHex} scale={[0.72, 0.72, 0.72]} material={mats.hullCarbon} />
-      <mesh ref={eyeRef} position={[0, 0, 0.24]} scale={[0.58, 0.58, 0.58]} geometry={geoms.coreSphere} material={baseEyeMat} />
-      <mesh geometry={geoms.scoutWing} material={mats.hullTitanium} />
-      <mesh scale={[-1, 1, 1]} geometry={geoms.scoutWing} material={mats.hullTitanium} />
-      <mesh position={[-0.56, 0, -0.15]} geometry={geoms.nacellePod} material={mats.hullCarbon} />
-      <mesh position={[0.56, 0, -0.15]} geometry={geoms.nacellePod} material={mats.hullCarbon} />
-      <mesh position={[-0.56, 0, -0.45]} scale={[0.75, 0.75, 0.75]} geometry={geoms.thrusterCone} material={mats.glowCyan} />
-      <mesh position={[0.56, 0, -0.45]} scale={[0.75, 0.75, 0.75]} geometry={geoms.thrusterCone} material={mats.glowCyan} />
+    <group ref={rootRef} scale={[1.22, 1.22, 1.22]}>
+      {/* Armored Weathered Olive/Gunmetal Fuselage with Stencil "96" */}
+      <mesh geometry={geoms.scoutHull} material={oliveHullMat} />
+      {/* Top gunmetal cowling with crisp metallic edge rim */}
+      <mesh position={[0, 0.23, -0.02]}>
+        <boxGeometry args={[0.54, 0.08, 0.54]} />
+        <meshStandardMaterial color="#4B5460" metalness={0.8} roughness={0.28} />
+      </mesh>
+      {/* Concentric Red Optical Weakpoint Eye (vivid emissive front target) */}
+      <mesh position={[0, 0.02, 0.32]} rotation={[0, 0, 0]}>
+        <torusGeometry args={[0.175, 0.032, 8, 20]} />
+        <meshStandardMaterial color="#38404A" metalness={0.88} roughness={0.22} />
+      </mesh>
+      <mesh ref={eyeRef} position={[0, 0.02, 0.335]} scale={[0.5, 0.5, 0.32]} geometry={geoms.coreSphere} material={mats.glowRed} />
+      {/* Bright Amber Side Navigation LEDs */}
+      <mesh position={[-0.36, 0.08, 0.14]} scale={[0.16, 0.16, 0.16]} geometry={geoms.coreSphere} material={mats.glowOrange} />
+      <mesh position={[0.36, 0.08, 0.14]} scale={[0.16, 0.16, 0.16]} geometry={geoms.coreSphere} material={mats.glowOrange} />
+      {/* Tall rear red-tipped antenna */}
+      <mesh position={[0.2, 0.45, -0.22]} geometry={geoms.antennaMast} material={mats.weaponSteel} />
+      <mesh position={[0.2, 0.75, -0.22]} scale={[0.18, 0.18, 0.18]} geometry={geoms.coreSphere} material={mats.glowRed} />
+      {/* Twin Articulated Rotor Arms & Ducted Spinning Rotors */}
+      <group position={[-0.68, 0.06, -0.02]}>
+        <mesh position={[0.22, 0, 0]}>
+          <boxGeometry args={[0.34, 0.09, 0.14]} />
+          <meshStandardMaterial color="#4B5460" metalness={0.78} roughness={0.32} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]} geometry={geoms.ductRing} material={mats.hullTitanium} />
+        <group ref={rotorLRef}>
+          <mesh geometry={geoms.rotorBlade} material={mats.weaponSteel} />
+          <mesh rotation={[0, Math.PI / 2, 0]} geometry={geoms.rotorBlade} material={mats.weaponSteel} />
+        </group>
+      </group>
+      <group position={[0.68, 0.06, -0.02]}>
+        <mesh position={[-0.22, 0, 0]}>
+          <boxGeometry args={[0.34, 0.09, 0.14]} />
+          <meshStandardMaterial color="#4B5460" metalness={0.78} roughness={0.32} />
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]} geometry={geoms.ductRing} material={mats.hullTitanium} />
+        <group ref={rotorRRef}>
+          <mesh geometry={geoms.rotorBlade} material={mats.weaponSteel} />
+          <mesh rotation={[0, Math.PI / 2, 0]} geometry={geoms.rotorBlade} material={mats.weaponSteel} />
+        </group>
+      </group>
+      {/* Under-slung twin-barrel rotary gun turret */}
+      <group position={[0, -0.28, 0.08]}>
+        <mesh>
+          <boxGeometry args={[0.22, 0.14, 0.24]} />
+          <meshStandardMaterial color="#38404A" metalness={0.85} roughness={0.28} />
+        </mesh>
+        <mesh position={[-0.048, -0.02, 0.22]} geometry={geoms.turretBarrel} material={mats.weaponSteel} />
+        <mesh position={[0.048, -0.02, 0.22]} geometry={geoms.turretBarrel} material={mats.weaponSteel} />
+      </group>
     </group>
   );
 }

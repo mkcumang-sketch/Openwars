@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { config } from './config.js';
+
+const scryptAsync = promisify(crypto.scrypt);
 
 export interface AuthenticatedOperator {
   id: string;
@@ -68,8 +71,13 @@ export function issueGuestToken(callsign: string): { token: string; operator: Au
   return issueOperatorToken(`op_${crypto.randomUUID()}`, callsign, true);
 }
 
-function hashPassword(password: string, salt: string): string {
-  return crypto.scryptSync(password, salt, 64).toString('hex');
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
+  return derived.toString('hex');
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
 }
 
 export async function registerAccount(
@@ -83,14 +91,14 @@ export async function registerAccount(
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedCallsign = callsign.trim();
   const salt = crypto.randomBytes(16).toString('hex');
-  const passwordHash = hashPassword(password, salt);
+  const passwordHash = await hashPassword(password, salt);
 
   const admin = getSupabaseAdmin();
   if (admin) {
     const { data: existingEmail, error: emailErr } = await admin
       .from('operator_accounts')
       .select('id')
-      .ilike('email', normalizedEmail)
+      .ilike('email', escapeLikePattern(normalizedEmail))
       .maybeSingle();
 
     if (emailErr) {
@@ -103,7 +111,7 @@ export async function registerAccount(
     const { data: existingCallsign, error: csErr } = await admin
       .from('operator_accounts')
       .select('id')
-      .ilike('callsign', normalizedCallsign)
+      .ilike('callsign', escapeLikePattern(normalizedCallsign))
       .maybeSingle();
 
     if (csErr) {
@@ -169,10 +177,12 @@ export async function loginAccount(
 
   if (admin) {
     // Query parameterized columns separately to avoid PostgREST .or() string-filter injection
+    // Escape LIKE wildcards (%, _, \) so user input performs exact case-insensitive matching
+    const escapedNeedle = escapeLikePattern(needle);
     const { data: byEmail, error: emailErr } = await admin
       .from('operator_accounts')
       .select('id, email, callsign, salt, password_hash')
-      .ilike('email', needle)
+      .ilike('email', escapedNeedle)
       .maybeSingle();
 
     if (emailErr) {
@@ -184,7 +194,7 @@ export async function loginAccount(
       const { data: byCallsign, error: csErr } = await admin
         .from('operator_accounts')
         .select('id, email, callsign, salt, password_hash')
-        .ilike('callsign', needle)
+        .ilike('callsign', escapedNeedle)
         .maybeSingle();
       if (csErr) {
         return { ok: false, status: 503, error: 'Account database error.' };
@@ -206,11 +216,11 @@ export async function loginAccount(
   }
 
   if (!matched) {
-    hashPassword(password, '0000000000000000');
+    await hashPassword(password, '0000000000000000');
     return { ok: false, status: 401, error: 'Invalid credentials.' };
   }
 
-  const computed = Buffer.from(hashPassword(password, matched.salt), 'hex');
+  const computed = Buffer.from(await hashPassword(password, matched.salt), 'hex');
   const expected = Buffer.from(matched.password_hash, 'hex');
   if (computed.length !== expected.length || !crypto.timingSafeEqual(computed, expected)) {
     return { ok: false, status: 401, error: 'Invalid credentials.' };

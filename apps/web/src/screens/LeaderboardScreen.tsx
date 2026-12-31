@@ -28,7 +28,7 @@ export function LeaderboardScreen() {
 
   return (
     <ScreenShell
-      title="GLOBAL LEADERBOARD"
+      title="Top Players"
       subtitle="Server-verified combat rankings"
       onBack={() => setScreen('lobby')}
       rightSlot={
@@ -43,13 +43,13 @@ export function LeaderboardScreen() {
       }
     >
       <div className="ow-card flex flex-col gap-3 rounded-lg p-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#FFFFFF]">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#F2EFE8]">
           <Award className="h-4 w-4" aria-hidden="true" />
           <span>TOP OPERATORS</span>
         </div>
 
         {leaderboard.length === 0 ? (
-          <p className="py-4 text-center text-sm text-[#A0A0A0]">
+          <p className="py-4 text-center text-sm text-[#A6AB9D]">
             No verified match scores recorded yet. Complete a Solo or Multiplayer match to post on
             the leaderboard.
           </p>
@@ -58,18 +58,18 @@ export function LeaderboardScreen() {
             {leaderboard.map((entry) => (
               <div
                 key={entry.playerId}
-                className="flex items-center justify-between rounded-md border border-[#303030] bg-[#080808] px-3 py-2.5 text-sm"
+                className="flex items-center justify-between rounded-md border border-slate-400/20 bg-[#121512] px-3 py-2.5 text-sm"
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 font-bold text-[#A0A0A0]">#{entry.rank}</span>
+                  <span className="w-6 font-bold text-[#A6AB9D]">#{entry.rank}</span>
                   <div>
-                    <div className="font-bold text-[#FFFFFF]">{entry.callsign}</div>
-                    <div className="text-xs text-[#A0A0A0]">
+                    <div className="font-bold text-[#F2EFE8]">{entry.callsign}</div>
+                    <div className="text-xs text-[#A6AB9D]">
                       {entry.totalKills} KILLS · {entry.accuracyPct}% ACC
                     </div>
                   </div>
                 </div>
-                <div className="font-bold text-[#FFFFFF]">{entry.totalScore} PTS</div>
+                <div className="font-bold text-[#F2EFE8]">{entry.totalScore} PTS</div>
               </div>
             ))}
           </div>

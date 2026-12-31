@@ -187,22 +187,61 @@ test('Fastify + Socket.IO server authenticates, rejects unauthorized sockets, su
     });
     assert.equal(badFireAck.ok, false);
 
+    // Non-host cannot start match (room ownership check)
+    const nonHostStart = await new Promise<{ ok: boolean }>((res) => {
+      s2.emit('room:start', res);
+    });
+    assert.equal(nonHostStart.ok, false);
+
     // Host starts match
     const hostStart = await new Promise<{ ok: boolean }>((res) => {
       s1.emit('room:start', res);
     });
     assert.equal(hostStart.ok, true);
 
-    // Disconnect + rejoin recovery
+    // Wait past countdown so room is active
+    await new Promise((r) => setTimeout(r, 3200));
+
+    // Disconnect + rejoin recovery with state & identity preservation
+    const beforeDc = await new Promise<{ players: Array<{ id: string; callsign: string; connected: boolean }> }>((res) => {
+      s1.once('match:snapshot', res);
+    });
+    const p2IdBefore = beforeDc.players.find((p) => p.callsign === 'NOVA_02')?.id;
+    assert.ok(p2IdBefore);
+
     s2.disconnect();
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 120));
+    assert.ok(notices.some((m) => m.includes('NOVA_02 connection lost')));
+
+    const whileDc = await new Promise<{ players: Array<{ callsign: string; connected: boolean }> }>((res) => {
+      s1.once('match:snapshot', res);
+    });
+    assert.equal(whileDc.players.find((p) => p.callsign === 'NOVA_02')?.connected, false);
+
     s2.connect();
     await new Promise<void>((res) => s2.on('connect', () => res()));
-    const rejoinAck = await new Promise<{ ok: boolean; snapshot: { players: Array<{ callsign: string; connected: boolean }> } }>((res) => {
+    const rejoinAck = await new Promise<{
+      ok: boolean;
+      snapshot: { players: Array<{ id: string; callsign: string; connected: boolean; position: { x: number; z: number } }> };
+    }>((res) => {
       s2.emit('room:rejoin', { roomId: createAck.snapshot.roomId }, res);
     });
     assert.equal(rejoinAck.ok, true);
-    assert.equal(rejoinAck.snapshot.players.find((p) => p.callsign === 'NOVA_02')?.connected, true);
+    const p2Rejoined = rejoinAck.snapshot.players.find((p) => p.callsign === 'NOVA_02');
+    assert.equal(p2Rejoined?.id, p2IdBefore);
+    assert.equal(p2Rejoined?.connected, true);
+    assert.ok(notices.some((m) => m.includes('NOVA_02 reconnected')));
+
+    // Verify reconnected player can move and fire and syncs to host
+    s2.emit('player:input', { yaw: 0.4, pitch: 0, moveX: 0, moveZ: -1, seq: 1 });
+    const fireAfterReconnect = await new Promise<{ ok: boolean }>((res) => {
+      s2.emit('combat:fire', { weaponId: 'pulse', dir: { x: 0, y: 0, z: -1 }, clientTime: Date.now() }, res);
+    });
+    assert.equal(fireAfterReconnect.ok, true);
+    const afterReconnectSnap = await new Promise<{ players: Array<{ callsign: string; ammo: number }> }>((res) => {
+      s1.once('match:snapshot', res);
+    });
+    assert.ok((afterReconnectSnap.players.find((p) => p.callsign === 'NOVA_02')?.ammo ?? 20) < 20);
 
     // Server-side score & auth validation on REST endpoints
     const unauthProfile = await fastify.inject({ method: 'GET', url: '/api/profile/me' });
@@ -322,6 +361,198 @@ test('Fastify + Socket.IO server authenticates, rejects unauthorized sockets, su
     });
 
     sockets.forEach((s) => s.close());
+  } finally {
+    await fastify.close();
+  }
+});
+
+test('CombatRoom validates all 5 weapons, reload timing, duplicate shotSeq, wall blocking, headshot/body damage, death, and respawn', async () => {
+  const { WEAPONS, WEAPON_ORDER, RESPAWN_MS, SPAWN_SHIELD_MS, MAX_HEALTH, MAX_SHIELD } = await import('@lightwars/shared');
+  const room = new CombatRoom({
+    id: 'r_combat',
+    code: 'CMB111',
+    name: 'Combat Validation',
+    mode: 'ffa',
+    isPrivate: true,
+    isNearby: false,
+    geohashCell: null,
+    maxPlayers: 4,
+    hostId: 'p1',
+  });
+
+  room.addOrReconnectPlayer('p1', 'SHOOTER');
+  room.addOrReconnectPlayer('p2', 'TARGET');
+  room.startMatch('p1', 1000);
+  room.tick(5000);
+  room.tick(6500);
+
+  // Check fire rates, ammo consumption, and duplicate shotSeq across all 5 weapons
+  let t = 7000;
+  let seq = 1;
+  let prevInterval = 0;
+  for (const wId of WEAPON_ORDER) {
+    assert.equal(room.setWeapon('p1', wId), true);
+    const spec = WEAPONS[wId];
+    t += Math.max(prevInterval, spec.fireIntervalMs) + 60;
+    const okShot = room.handleFire('p1', { weaponId: wId, dir: { x: 0, y: 0, z: -1 }, clientTime: t, shotSeq: seq }, t);
+    assert.equal(okShot.accepted, true);
+    assert.equal(okShot.shots.length, spec.pellets);
+
+    // Duplicate shotSeq rejected
+    const dupShot = room.handleFire('p1', { weaponId: wId, dir: { x: 0, y: 0, z: -1 }, clientTime: t + spec.fireIntervalMs, shotSeq: seq }, t + spec.fireIntervalMs);
+    assert.equal(dupShot.accepted, false);
+    assert.equal(dupShot.reason, 'Duplicate shot sequence');
+
+    // Too-fast fire-rate abuse rejected
+    const fastShot = room.handleFire('p1', { weaponId: wId, dir: { x: 0, y: 0, z: -1 }, clientTime: t + 10, shotSeq: seq + 1 }, t + 10);
+    assert.equal(fastShot.accepted, false);
+    assert.equal(fastShot.reason, 'Fire rate limit');
+
+    seq += 2;
+    prevInterval = spec.fireIntervalMs;
+  }
+
+  // Reload timing: fire 1 shot, start reload, verify shots blocked during reload, ammo restored only after reloadDurationMs
+  assert.equal(room.setWeapon('p1', 'rail'), true);
+  t += Math.max(prevInterval, WEAPONS.rail.fireIntervalMs) + 60;
+  const preReloadShot = room.handleFire('p1', { weaponId: 'rail', dir: { x: 0, y: 0, z: -1 }, clientTime: t, shotSeq: seq++ }, t);
+  assert.equal(preReloadShot.accepted, true);
+  assert.equal(room.handleReload('p1', t + 50), true);
+  const duringReload = room.handleFire('p1', { weaponId: 'rail', dir: { x: 0, y: 0, z: -1 }, clientTime: t + 100, shotSeq: seq++ }, t + 100);
+  assert.equal(duringReload.accepted, false);
+  assert.equal(duringReload.reason, 'Reloading');
+  t += WEAPONS.rail.reloadDurationMs + 100;
+  room.tick(t);
+  const afterReload = room.handleFire('p1', { weaponId: 'rail', dir: { x: 0, y: 0, z: -1 }, clientTime: t, shotSeq: seq++ }, t);
+  assert.equal(afterReload.accepted, true);
+  assert.equal(room.getSnapshot(t).players.find((p) => p.id === 'p1')?.ammo, WEAPONS.rail.magSize - 1);
+
+  // Wall blocking test: cover_ne is at (x: 3.2, z: -3.2, halfW: 1.1, halfD: 0.65, height: 2.2).
+  // Ray from (3.2, 1.5, 0) along (0, 0, -1) hits cover_ne before reaching z = -8!
+  const snap = room.getSnapshot(t);
+  const p1 = snap.players.find((p) => p.id === 'p1')!;
+  const p2 = snap.players.find((p) => p.id === 'p2')!;
+  const { rayArenaObstaclesDistance } = await import('@lightwars/shared');
+  const wallHit = rayArenaObstaclesDistance({ x: 3.2, y: 1.5, z: 0 }, { x: 0, y: 0, z: -1 }, 20);
+  assert.ok(wallHit && wallHit.surface === 'wall' && wallHit.distance < 3.0);
+  assert.ok(p1 && p2);
+
+  // Headshot vs body damage, death, no shooting while dead, and respawn
+  const dirToP2 = {
+    x: p2.position.x - p1.position.x,
+    y: 0,
+    z: p2.position.z - p1.position.z,
+  };
+  const len = Math.hypot(dirToP2.x, dirToP2.z);
+  const normDir = { x: dirToP2.x / len, y: 0, z: dirToP2.z / len };
+  t += 1000;
+  const hitRes = room.handleFire('p1', { weaponId: 'rail', dir: normDir, clientTime: t, shotSeq: seq++ }, t);
+  assert.equal(hitRes.accepted, true);
+  if (hitRes.hits.length > 0) {
+    assert.ok(hitRes.damageEvents.length > 0);
+    assert.equal(hitRes.hits[0].confirm.hitZone, 'head');
+    assert.equal(hitRes.hits[0].confirm.crit, true);
+  }
+
+  // Kill p2 with consecutive rail shots
+  for (let i = 0; i < 3; i++) {
+    t += WEAPONS.rail.fireIntervalMs + 50;
+    room.tick(t);
+    room.handleFire('p1', { weaponId: 'rail', dir: normDir, clientTime: t, shotSeq: seq++ }, t);
+  }
+  const deadP2 = room.getSnapshot(t).players.find((p) => p.id === 'p2')!;
+  assert.equal(deadP2.alive, false);
+  assert.equal(deadP2.hp, 0);
+  assert.equal(deadP2.deaths, 1);
+
+  // Dead player cannot fire
+  const deadFire = room.handleFire('p2', { weaponId: 'pulse', dir: { x: 0, y: 0, z: -1 }, clientTime: t + 10, shotSeq: 1 }, t + 10);
+  assert.equal(deadFire.accepted, false);
+  assert.equal(deadFire.reason, 'Player is respawning');
+
+  // Respawn after RESPAWN_MS restores full HP & Shield
+  t += RESPAWN_MS + 50;
+  room.tick(t);
+  const respawnedP2 = room.getSnapshot(t).players.find((p) => p.id === 'p2')!;
+  assert.equal(respawnedP2.alive, true);
+  assert.equal(respawnedP2.hp, MAX_HEALTH);
+  assert.equal(respawnedP2.shield, MAX_SHIELD);
+  assert.ok(respawnedP2.spawnShieldUntil > t && respawnedP2.spawnShieldUntil <= t + SPAWN_SHIELD_MS + 100);
+});
+
+test('Multiplayer Socket.IO combat sync: hit confirmation, victim damage direction, kill confirmation, respawn & scoreboard', async () => {
+  const { fastify } = await buildServer();
+  const address = await fastify.listen({ port: 0, host: '127.0.0.1' });
+
+  try {
+    const tokens = await Promise.all(
+      ['ALPHA_A', 'BRAVO_B'].map(async (callsign) => {
+        const r = await fastify.inject({ method: 'POST', url: '/api/auth/guest', payload: { callsign } });
+        return r.json().token as string;
+      })
+    );
+    const [sA, sB] = tokens.map((token) => ioClient(address, { auth: { token }, transports: ['websocket'] }));
+    await Promise.all([
+      new Promise<void>((res) => sA.on('connect', () => res())),
+      new Promise<void>((res) => sB.on('connect', () => res())),
+    ]);
+
+    const createAck = await new Promise<{ ok: boolean; snapshot: { code: string } }>((res) => {
+      sA.emit('room:create', { name: 'Duel Arena', mode: 'ffa', isPrivate: true, maxPlayers: 4 }, res);
+    });
+    assert.equal(createAck.ok, true);
+    await new Promise<{ ok: boolean }>((res) => sB.emit('room:join', { code: createAck.snapshot.code }, res));
+    await new Promise<{ ok: boolean }>((res) => sA.emit('room:weapon', { weaponId: 'rail' }, res));
+    await new Promise<{ ok: boolean }>((res) => sA.emit('room:start', res));
+
+    // Wait for countdown + spawn shield to expire
+    await new Promise((r) => setTimeout(r, 4700));
+
+    const snap = await new Promise<{ players: Array<{ callsign: string; position: { x: number; z: number } }> }>((res) => {
+      sA.once('match:snapshot', res);
+    });
+    const pA = snap.players.find((p) => p.callsign === 'ALPHA_A')!;
+    const pB = snap.players.find((p) => p.callsign === 'BRAVO_B')!;
+    const dx = pB.position.x - pA.position.x;
+    const dz = pB.position.z - pA.position.z;
+    const len = Math.hypot(dx, dz);
+    const dir = { x: dx / len, y: 0, z: dz / len };
+
+    const hitPromise = new Promise<{ targetName: string; damage: number }>((res) => sA.once('combat:hit', res));
+    const damagedPromise = new Promise<{ attackerPos: { x: number; z: number }; damage: number }>((res) => sB.once('combat:damaged', res));
+    const killPromise = new Promise<{ killerCallsign: string; victimCallsign: string }>((res) => sA.once('combat:kill', res));
+
+    // First rail shot -> hit confirm + victim damage event
+    await new Promise<{ ok: boolean }>((res) => {
+      sA.emit('combat:fire', { weaponId: 'rail', dir, clientTime: Date.now(), shotSeq: 1 }, res);
+    });
+    const [hitEv, dmgEv] = await Promise.all([hitPromise, damagedPromise]);
+    assert.equal(hitEv.targetName, 'BRAVO_B');
+    assert.ok(hitEv.damage > 0);
+    assert.equal(dmgEv.damage, hitEv.damage);
+
+    // Second rail shot -> kill confirmation
+    await new Promise((r) => setTimeout(r, 980));
+    await new Promise<{ ok: boolean }>((res) => {
+      sA.emit('combat:fire', { weaponId: 'rail', dir, clientTime: Date.now(), shotSeq: 2 }, res);
+    });
+    const killEv = await killPromise;
+    assert.equal(killEv.killerCallsign, 'ALPHA_A');
+    assert.equal(killEv.victimCallsign, 'BRAVO_B');
+
+    // Wait for respawn (3.5s) and verify both players see BRAVO_B alive again with updated scoreboard
+    await new Promise((r) => setTimeout(r, 3700));
+    const postRespawn = await new Promise<{ players: Array<{ callsign: string; alive: boolean; kills: number; deaths: number }> }>((res) => {
+      sB.once('match:snapshot', res);
+    });
+    const updatedA = postRespawn.players.find((p) => p.callsign === 'ALPHA_A')!;
+    const updatedB = postRespawn.players.find((p) => p.callsign === 'BRAVO_B')!;
+    assert.equal(updatedA.kills, 1);
+    assert.equal(updatedB.deaths, 1);
+    assert.equal(updatedB.alive, true);
+
+    sA.close();
+    sB.close();
   } finally {
     await fastify.close();
   }

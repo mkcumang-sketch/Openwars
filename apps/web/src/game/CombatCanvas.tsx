@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
+  ARENA_OBSTACLES,
   ENEMY_SPECS,
   PLAYER_EYE_HEIGHT,
   TARGET_LOCK_CONE_RAD,
@@ -26,6 +27,7 @@ import { DetailedWeaponModel, disposeWeaponGeometries, type FirstPersonWeaponHan
 import { stepWeaponMechanicsAnimation, type WeaponMechanicsState } from './assets/weaponAnimationDriver';
 import { EffectsPool, type EffectsPoolHandle } from './assets/EffectsPool';
 import { ArenaPickupsLayer } from './assets/PickupModels';
+import { LivingRoomScene } from './assets/LivingRoomScene';
 import { createProceduralStudioEnv, disposeProceduralMaterials } from './assets/Materials';
 import { motionController } from '../lib/motion';
 import { audioEngine } from '../lib/audio';
@@ -57,12 +59,16 @@ function SimulationInner({
   const { camera, gl, scene } = useThree();
   const weaponHandleRef = useRef<FirstPersonWeaponHandle>(null);
   const muzzleLightRef = useRef<THREE.PointLight>(null);
+  const weaponKeyLightRef = useRef<THREE.PointLight>(null);
+  const weaponRimLightRef = useRef<THREE.PointLight>(null);
   const effectsRef = useRef<EffectsPoolHandle>(null);
 
   // Frame-rate-independent FPS weapon & sub-part animation state
   const animRef = useRef({
     recoilZ: 0,
     recoilPitch: 0,
+    camKickPitch: 0,
+    camKickRoll: 0,
     smgClimb: 0,
     swayX: 0,
     swayY: 0,
@@ -75,6 +81,7 @@ function SimulationInner({
     prevPitch: 0,
     currentFov: 68,
     prevReloading: false,
+    lastStepCount: 0,
   });
 
   const mechanicsRef = useRef<WeaponMechanicsState>({
@@ -98,12 +105,14 @@ function SimulationInner({
   const roomSnapshot = useGameStore((s) => s.roomSnapshot);
   const recentShots = useGameStore((s) => s.recentShots);
   const quality = useGameStore((s) => s.settings.quality);
+  const cameraStatus = useGameStore((s) => s.cameraStatus);
+  const showLivingRoom = cameraStatus !== 'active';
   const processedShotsRef = useRef<Set<string>>(new Set());
   const prevOpponentsAliveRef = useRef<Map<string, boolean>>(new Map());
 
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.08;
+    gl.toneMappingExposure = 1.24;
     gl.outputColorSpace = THREE.SRGBColorSpace;
 
     const envTex = quality === 'low' ? null : createProceduralStudioEnv(gl);
@@ -121,6 +130,7 @@ function SimulationInner({
 
   useEffect(() => {
     return () => {
+      audioEngine.updateDroneHum(false);
       disposeDroneGeometries();
       disposeWeaponGeometries();
       disposeProceduralMaterials();
@@ -144,6 +154,9 @@ function SimulationInner({
         processedShotsRef.current.clear();
       }
       effectsRef.current?.spawnShot(shot, operator?.id);
+      if (shot.surface === 'wall' || shot.surface === 'ground') {
+        audioEngine.playImpact(shot.surface);
+      }
     }
   }, [recentShots, operator?.id]);
 
@@ -155,11 +168,18 @@ function SimulationInner({
         audioEngine.playExplosion();
         effectsRef.current?.spawnExplosion(
           { x: p.position.x, y: p.position.y + 1.2, z: p.position.z },
-          p.team === 'crimson' ? '#FF3355' : '#00E5FF',
-          1.4
+          p.team === 'crimson' ? '#FF6B00' : '#00E5FF',
+          1.45
         );
       } else if (wasAlive === false && p.alive && p.id === operator?.id) {
         audioEngine.playRespawn();
+        useGameStore.getState().dismissPopup('low_hp');
+        useGameStore.getState().pushPopup({
+          kind: 'respawn',
+          title: 'RESPAWNED',
+          dedupeKey: 'respawn_ev',
+          durationMs: 2000,
+        });
       }
       prevOpponentsAliveRef.current.set(p.id, p.alive);
     }
@@ -194,8 +214,8 @@ function SimulationInner({
 
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yaw;
-    camera.rotation.x = clamp(pitch + anim.smgClimb * 0.45, -1.35, 1.35);
-    camera.rotation.z = 0;
+    camera.rotation.x = clamp(pitch + anim.smgClimb * 0.45 + anim.camKickPitch, -1.35, 1.35);
+    camera.rotation.z = anim.camKickRoll;
 
     // ADS FOV zoom interpolation (Sniper rail gets 32° scope zoom, others 50°)
     const targetAds = adsTriggerRef.current ? 1 : 0;
@@ -207,6 +227,9 @@ function SimulationInner({
       anim.currentFov = nextFov;
       camera.fov = nextFov;
       camera.updateProjectionMatrix();
+      const hipRad = (68 * Math.PI) / 180;
+      const curRad = (nextFov * Math.PI) / 180;
+      motionController.setAdsFovScale(Math.tan(curRad / 2) / Math.tan(hipRad / 2));
     }
 
     const aimDir = normalizeVec3(yawPitchToDir(yaw, clamp(pitch + anim.smgClimb * 0.45, -1.35, 1.35)));
@@ -215,9 +238,17 @@ function SimulationInner({
     const triggerLocalShotVisuals = (wId: WeaponId) => {
       const spec = WEAPONS[wId];
       anim.recoilZ = spec.recoil;
-      anim.recoilPitch = wId === 'cannon' || wId === 'rail' ? 0.14 : 0.068;
+      anim.recoilPitch = wId === 'cannon' || wId === 'rail' ? 0.16 : 0.082;
+      // Snappy decaying camera recoil kick (never fights player aim angle)
+      anim.camKickPitch = wId === 'rail' ? 0.032 : wId === 'cannon' || wId === 'scatter' ? 0.024 : 0.011;
+      anim.camKickRoll = (Math.random() - 0.5) * (wId === 'scatter' || wId === 'cannon' ? 0.018 : 0.008);
+      // Progressive recoil climb as a decaying offset (per fps-shooter skill: never fights look angle)
       if (wId === 'blaster') {
-        anim.smgClimb = Math.min(0.16, anim.smgClimb + 0.018);
+        anim.smgClimb = Math.min(0.14, anim.smgClimb + 0.016);
+      } else if (wId === 'pulse') {
+        anim.smgClimb = Math.min(0.095, anim.smgClimb + 0.012);
+      } else if (wId === 'scatter' || wId === 'cannon' || wId === 'rail') {
+        anim.smgClimb = Math.min(0.12, anim.smgClimb + 0.032);
       }
       mechanicsRef.current.shotAt = now;
       muzzleUntilRef.current = now + 56;
@@ -236,6 +267,7 @@ function SimulationInner({
     if (combatMode === 'solo' && soloEngineRef.current) {
       const engine = soloEngineRef.current;
       isReloadingNow = engine.isReloading;
+      audioEngine.updateDroneHum(engine.drones.length > 0 && !paused);
       const beforePositions = new Map(engine.drones.map((d) => [d.id, { ...d.position }]));
       const stepOut = engine.step(dt, yaw, moveInputRef.current.x, moveInputRef.current.z, now);
 
@@ -253,6 +285,13 @@ function SimulationInner({
       if (stepOut.pickedUpMedkit) {
         audioEngine.playPickup();
         useGameStore.getState().triggerHealFlash();
+        useGameStore.getState().dismissPopup('low_hp');
+        useGameStore.getState().pushPopup({
+          kind: 'health',
+          title: 'HEALTH KIT COLLECTED',
+          dedupeKey: 'solo_pickup',
+          durationMs: 2200,
+        });
       }
 
       if (fireTriggerRef.current) {
@@ -273,7 +312,7 @@ function SimulationInner({
             useGameStore.getState().pushKillFeed(k);
             const pos = beforePositions.get(k.victimId);
             if (pos) {
-              effectsRef.current?.spawnExplosion(pos, '#FF3355', 1.6);
+              effectsRef.current?.spawnExplosion(pos, '#FF6B00', 1.65);
             }
           }
         }
@@ -312,7 +351,12 @@ function SimulationInner({
       }
 
       if (stepOut.matchEnded) {
+        audioEngine.updateDroneHum(false);
         audioEngine.playDefeat();
+        if (operator) {
+          stepOut.matchEnded.players[0].playerId = operator.id;
+          stepOut.matchEnded.players[0].callsign = operator.callsign;
+        }
         useGameStore.getState().setMatchResult(stepOut.matchEnded);
         useGameStore.getState().setScreen('results');
       }
@@ -329,11 +373,20 @@ function SimulationInner({
         onMultiplayerInput(yaw, pitch, moveInputRef.current.x, moveInputRef.current.z);
       }
 
-      if (fireTriggerRef.current) {
-        const prevShotCooldown = now - muzzleUntilRef.current;
-        onMultiplayerFire(aimDir);
-        if (prevShotCooldown > 0) {
-          triggerLocalShotVisuals(weaponId);
+      if (fireTriggerRef.current && me) {
+        if (!me.alive || me.isReloading) {
+          // Cannot fire while dead or reloading
+        } else if (me.ammo <= 0) {
+          if (now - muzzleUntilRef.current > 240) {
+            muzzleUntilRef.current = now;
+            audioEngine.playEmptyClick();
+          }
+        } else {
+          const prevShotCooldown = now - muzzleUntilRef.current;
+          onMultiplayerFire(aimDir);
+          if (prevShotCooldown > 0) {
+            triggerLocalShotVisuals(weaponId);
+          }
         }
       }
 
@@ -359,13 +412,24 @@ function SimulationInner({
     if (isReloadingNow && !anim.prevReloading) {
       mechanicsRef.current.reloadStartedAt = now;
       mechanicsRef.current.reloadDurationMs = WEAPONS[weaponId].reloadDurationMs;
+    } else if (!isReloadingNow && anim.prevReloading) {
+      useGameStore.getState().pushPopup({
+        kind: 'reload',
+        title: 'RELOAD COMPLETE',
+        subtitle: WEAPONS[weaponId].code,
+        dedupeKey: 'reload_done',
+        durationMs: 1800,
+      });
     }
     anim.prevReloading = isReloadingNow;
     mechanicsRef.current.isReloading = isReloadingNow;
 
     const decay = Math.exp(-dt * 11);
+    const camDecay = Math.exp(-dt * 16);
     anim.recoilZ *= decay;
     anim.recoilPitch *= decay;
+    anim.camKickPitch *= camDecay;
+    anim.camKickRoll *= camDecay;
     if (!fireTriggerRef.current) {
       anim.smgClimb *= Math.exp(-dt * 7);
     }
@@ -378,6 +442,13 @@ function SimulationInner({
 
     const moveMag = Math.min(1, Math.hypot(moveInputRef.current.x, moveInputRef.current.z));
     anim.bobPhase += dt * (moveMag > 0.05 ? 9.2 : 1.7);
+    if (moveMag > 0.15) {
+      const stepCount = Math.floor(anim.bobPhase / Math.PI);
+      if (stepCount !== anim.lastStepCount) {
+        anim.lastStepCount = stepCount;
+        audioEngine.playFootstep(stepCount);
+      }
+    }
     const bobScale = (moveMag > 0.05 ? 0.012 * moveMag : 0.0022) * (1 - anim.adsBlend * 0.78);
     const bobX = Math.cos(anim.bobPhase) * bobScale;
     const bobY = Math.abs(Math.sin(anim.bobPhase)) * bobScale;
@@ -426,9 +497,25 @@ function SimulationInner({
 
       stepWeaponMechanicsAnimation(handle.parts, asset, weaponId, mechanicsRef.current, now, dt);
 
+      // Dedicated viewmodel key + cool rim lights so matte-black gunmetal & gloved hands always catch crisp highlights
+      if (weaponKeyLightRef.current) {
+        weaponKeyLightRef.current.position
+          .copy(camera.position)
+          .addScaledVector(forward, 0.28)
+          .addScaledVector(right, 0.36)
+          .addScaledVector(up, 0.42);
+      }
+      if (weaponRimLightRef.current) {
+        weaponRimLightRef.current.position
+          .copy(camera.position)
+          .addScaledVector(forward, 0.65)
+          .addScaledVector(right, -0.45)
+          .addScaledVector(up, 0.18);
+      }
+
       if (muzzleLightRef.current) {
         const flashOn = now < muzzleUntilRef.current;
-        muzzleLightRef.current.intensity = flashOn ? 2.4 : 0;
+        muzzleLightRef.current.intensity = flashOn ? 4.8 : 0;
         if (flashOn) {
           const [mx, my, mz] = asset.muzzlePos;
           muzzleLightRef.current.position
@@ -451,15 +538,32 @@ function SimulationInner({
 
   return (
     <>
-      <hemisphereLight args={['#EAECEF', '#1C1E22', 0.65]} />
-      <directionalLight position={[6, 12, 8]} intensity={1.65} color="#FFFFFF" />
-      <directionalLight position={[-8, 6, -9]} intensity={1.1} color="#D4D8DF" />
-      <pointLight ref={muzzleLightRef} intensity={0} distance={4.5} decay={2} color="#FFE4B5" />
+      <fogExp2 attach="fog" args={[showLivingRoom ? '#2A2520' : '#0B0E14', showLivingRoom ? 0.018 : 0.018]} />
+      <hemisphereLight args={['#FFF2DC', '#3A3229', showLivingRoom ? 0.95 : 0.78]} />
+      <directionalLight position={[-6, 10, 4]} intensity={2.1} color="#FFF1D8" />
+      <directionalLight position={[8, 6, -6]} intensity={0.95} color="#A6BDD4" />
+      <pointLight ref={muzzleLightRef} intensity={0} distance={6.5} decay={2} color="#FFAD42" />
+      <pointLight ref={weaponKeyLightRef} intensity={2.4} distance={2.2} decay={2} color="#FFF3DE" />
+      <pointLight ref={weaponRimLightRef} intensity={1.7} distance={2.4} decay={2} color="#BDD9F2" />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[17.8, 18.0, 48]} />
-        <meshBasicMaterial color="#FFFFFF" transparent opacity={0.18} side={THREE.DoubleSide} />
-      </mesh>
+      {showLivingRoom ? (
+        <LivingRoomScene />
+      ) : (
+        <>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+            <ringGeometry args={[17.75, 18.0, 64]} />
+            <meshBasicMaterial color="#D96B27" transparent opacity={0.32} side={THREE.DoubleSide} />
+          </mesh>
+          {ARENA_OBSTACLES.map((obs) => (
+            <group key={obs.id} position={[obs.x, obs.height / 2, obs.z]}>
+              <mesh>
+                <boxGeometry args={[obs.halfW * 2, obs.height, obs.halfD * 2]} />
+                <meshStandardMaterial color="#252824" roughness={0.62} metalness={0.32} />
+              </mesh>
+            </group>
+          ))}
+        </>
+      )}
 
       <DetailedWeaponModel ref={weaponHandleRef} weaponId={weaponId} showHands />
       <EffectsPool ref={effectsRef} quality={quality} />
@@ -483,6 +587,8 @@ function SimulationInner({
 
 export default function CombatCanvas(props: CombatSceneProps) {
   const quality = useGameStore((s) => s.settings.quality);
+  const cameraStatus = useGameStore((s) => s.cameraStatus);
+  const showLivingRoom = cameraStatus !== 'active';
   const dpr: number | [number, number] =
     quality === 'low' ? 1 : quality === 'high' ? [1, 2] : [1, 1.35];
 

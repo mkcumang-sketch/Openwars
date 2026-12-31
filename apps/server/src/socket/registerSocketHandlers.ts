@@ -7,6 +7,7 @@ import {
   JoinRoomSchema,
   MatchmakingJoinSchema,
   PlayerInputSchema,
+  RejoinRoomSchema,
   SelectTeamSchema,
   SelectWeaponSchema,
   TICK_MS,
@@ -37,6 +38,8 @@ export function registerSocketHandlers(
   matchManager: MatchManager,
   persistence: PersistenceService
 ): NodeJS.Timeout {
+  const playerSocketMap = new Map<string, string>();
+
   io.use(async (socket, next) => {
     const token =
       typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : undefined;
@@ -52,6 +55,7 @@ export function registerSocketHandlers(
 
   io.on('connection', (socket: Socket) => {
     const operator = socket.data.operator as AuthenticatedOperator;
+    playerSocketMap.set(operator.id, socket.id);
     const rate: SocketRateWindow = {
       inputCount: 0,
       fireCount: 0,
@@ -144,6 +148,11 @@ export function registerSocketHandlers(
         return;
       }
 
+      if (target.isPrivate && !parsed.data.code && !target.hasPlayer(operator.id)) {
+        ack?.({ ok: false, error: 'Invite code required for private rooms.' });
+        return;
+      }
+
       const existing = matchManager.getPlayerRoom(operator.id);
       if (existing && existing.id !== target.id) {
         leaveCurrentRoom();
@@ -166,10 +175,24 @@ export function registerSocketHandlers(
     });
 
     socket.on('room:rejoin', (raw, ack) => {
-      const roomId = typeof raw?.roomId === 'string' ? raw.roomId : '';
-      const room = matchManager.getRoom(roomId) ?? matchManager.getPlayerRoom(operator.id);
+      if (!checkRate('room', 8)) {
+        ack?.({ ok: false, error: 'Rate limit exceeded.' });
+        return;
+      }
+      const parsed = RejoinRoomSchema.safeParse(raw ?? {});
+      if (!parsed.success) {
+        ack?.({ ok: false, error: 'Invalid rejoin payload.' });
+        return;
+      }
+      const room = parsed.data.roomId
+        ? matchManager.getRoom(parsed.data.roomId)
+        : matchManager.getPlayerRoom(operator.id);
       if (!room) {
         ack?.({ ok: false, error: 'Session room no longer exists.' });
+        return;
+      }
+      if (!room.hasPlayer(operator.id)) {
+        ack?.({ ok: false, error: 'Not a member of that room.' });
         return;
       }
       const joined = room.addOrReconnectPlayer(operator.id, operator.callsign);
@@ -373,6 +396,12 @@ export function registerSocketHandlers(
       for (const h of result.hits) {
         socket.emit('combat:hit', h.confirm);
       }
+      for (const d of result.damageEvents) {
+        const victimSocketId = playerSocketMap.get(d.victimId);
+        if (victimSocketId) {
+          io.to(victimSocketId).emit('combat:damaged', d.event);
+        }
+      }
       for (const k of result.kills) {
         io.to(room.id).emit('combat:kill', k);
       }
@@ -388,6 +417,9 @@ export function registerSocketHandlers(
     });
 
     socket.on('disconnect', () => {
+      if (playerSocketMap.get(operator.id) === socket.id) {
+        playerSocketMap.delete(operator.id);
+      }
       const room = matchManager.getPlayerRoom(operator.id);
       if (room) {
         const callsign = room.markDisconnected(operator.id);

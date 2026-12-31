@@ -52,6 +52,10 @@ export const JoinRoomSchema = z.object({
     .optional(),
 });
 
+export const RejoinRoomSchema = z.object({
+  roomId: z.string().trim().min(1).max(64).optional(),
+});
+
 export const MatchmakingJoinSchema = z.object({
   mode: MultiplayerModeSchema,
   maxPlayers: z.number().int().min(MIN_ROOM_CAPACITY).max(MAX_ROOM_CAPACITY).default(6),
@@ -92,6 +96,7 @@ export const CombatFireSchema = z.object({
   dir: Vec3Schema,
   targetHintId: z.string().max(64).optional(),
   clientTime: z.number().finite().nonnegative(),
+  shotSeq: z.number().int().nonnegative().optional(),
 });
 
 export const CombatDodgeSchema = z.object({
@@ -107,12 +112,17 @@ export const SelectWeaponSchema = z.object({
   weaponId: WeaponIdSchema,
 });
 
-export const SubmitSoloResultSchema = z.object({
-  score: z.number().int().min(0).max(250_000),
-  kills: z.number().int().min(0).max(1000),
-  deaths: z.number().int().min(0).max(100),
-  shotsFired: z.number().int().min(0).max(50_000),
-  shotsHit: z.number().int().min(0).max(50_000),
-  waveReached: z.number().int().min(1).max(200),
-  durationMs: z.number().int().min(1000).max(7_200_000),
-});
+export const SubmitSoloResultSchema = z
+  .object({
+    score: z.number().int().min(0).max(250_000),
+    kills: z.number().int().min(0).max(1000),
+    deaths: z.number().int().min(0).max(100),
+    shotsFired: z.number().int().min(0).max(50_000),
+    shotsHit: z.number().int().min(0).max(50_000),
+    waveReached: z.number().int().min(1).max(200),
+    durationMs: z.number().int().min(1000).max(7_200_000),
+  })
+  .refine((d) => d.shotsHit <= d.shotsFired, {
+    message: 'shotsHit cannot exceed shotsFired',
+    path: ['shotsHit'],
+  });

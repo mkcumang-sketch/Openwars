@@ -118,12 +118,15 @@ export function stepWeaponMechanicsAnimation(
     parts.ventRef.scale.set(1 + ventOpen * 0.35, 1, 1);
   }
 
-  // 6. Crisp tactical muzzle flash
+  // 6. Snappy tactical muzzle flash burst preserving weapon-specific flash scale
   if (parts.muzzleRef) {
     const flashActive = shotAge >= 0 && shotAge < 56;
     parts.muzzleRef.visible = flashActive;
     if (flashActive) {
-      parts.muzzleRef.rotation.z = now * 0.07;
+      const base = weaponId === 'cannon' ? 1.25 : weaponId === 'rail' ? 1.35 : weaponId === 'blaster' ? 0.72 : 1.05;
+      const pulse = base * (1.18 - (shotAge / 56) * 0.36);
+      parts.muzzleRef.rotation.z = now * 0.08;
+      parts.muzzleRef.scale.setScalar(pulse);
     }
   }
 }

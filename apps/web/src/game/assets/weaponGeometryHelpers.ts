@@ -302,36 +302,36 @@ export function buildReflexSight(
   const reticle: THREE.BufferGeometry[] = [];
 
   if (style === 'micro') {
-    const centerY = railTopY + 0.032;
+    const centerY = railTopY + 0.033;
     // Riser clamp base
-    housing.push(makeBox(0.032, 0.016, 0.048, { pos: [0, railTopY + 0.008, mountZ] }));
-    steel.push(...buildCrossPins([[0, railTopY + 0.008, mountZ - 0.012], [0, railTopY + 0.008, mountZ + 0.012]], 0.038, 0.0032));
+    housing.push(makeBox(0.034, 0.014, 0.056, { pos: [0, railTopY + 0.007, mountZ] }));
+    steel.push(...buildCrossPins([[0, railTopY + 0.007, mountZ - 0.014], [0, railTopY + 0.007, mountZ + 0.014]], 0.04, 0.0032));
 
-    // Machined closed optic tube + protective turret ears
-    const bodyOuter = makeZCylinder(0.019, 0.019, 0.058, 16, [0, centerY, mountZ]);
-    housing.push(bodyOuter);
-    housing.push(makeBox(0.038, 0.024, 0.046, { pos: [0, centerY - 0.006, mountZ] }));
+    // See-through open-window holographic reflex sight frame (never blocks ADS view)
+    housing.push(makeBox(0.0055, 0.036, 0.042, { pos: [-0.0175, centerY, mountZ] }));
+    housing.push(makeBox(0.0055, 0.036, 0.042, { pos: [0.0175, centerY, mountZ] }));
+    housing.push(makeBox(0.04, 0.0055, 0.042, { pos: [0, centerY + 0.018, mountZ] }));
+    housing.push(makeBox(0.04, 0.006, 0.044, { pos: [0, centerY - 0.017, mountZ] }));
 
     // Top elevation & right windage turret caps
-    const topTurret = new THREE.CylinderGeometry(0.007, 0.007, 0.008, 12);
-    bakeTransform(topTurret, { pos: [0, centerY + 0.02, mountZ] });
+    const topTurret = new THREE.CylinderGeometry(0.006, 0.006, 0.007, 12);
+    bakeTransform(topTurret, { pos: [0, centerY + 0.023, mountZ] });
     steel.push(topTurret);
 
-    const sideTurret = new THREE.CylinderGeometry(0.007, 0.007, 0.008, 12);
+    const sideTurret = new THREE.CylinderGeometry(0.006, 0.006, 0.007, 12);
     sideTurret.rotateZ(Math.PI / 2);
-    bakeTransform(sideTurret, { pos: [0.021, centerY, mountZ] });
+    bakeTransform(sideTurret, { pos: [0.022, centerY, mountZ] });
     steel.push(sideTurret);
 
-    // Recessed ocular & objective coated glass discs
-    glass.push(makeZCylinder(0.0145, 0.0145, 0.002, 16, [0, centerY, mountZ + 0.024]));
-    glass.push(makeZCylinder(0.0145, 0.0145, 0.002, 16, [0, centerY, mountZ - 0.024]));
+    // Thin clear coated holographic glass pane
+    glass.push(makeBox(0.029, 0.028, 0.0018, { pos: [0, centerY, mountZ] }));
 
-    // Subtle crisp reticle center dot & micro crosshairs inside optic
-    const dot = new THREE.SphereGeometry(0.0014, 8, 8);
+    // Vivid red holographic center dot inside open sight window
+    const dot = new THREE.SphereGeometry(0.0022, 10, 10);
     bakeTransform(dot, { pos: [0, centerY, mountZ] });
     reticle.push(dot);
-    reticle.push(makeBox(0.009, 0.0008, 0.0008, { pos: [0, centerY, mountZ] }));
-    reticle.push(makeBox(0.0008, 0.009, 0.0008, { pos: [0, centerY, mountZ] }));
+    reticle.push(makeBox(0.011, 0.0009, 0.0009, { pos: [0, centerY, mountZ] }));
+    reticle.push(makeBox(0.0009, 0.011, 0.0009, { pos: [0, centerY, mountZ] }));
   } else {
     // Open-hood CQB holographic window sight (for RX-12 SMG)
     const baseH = railTopY + 0.011;

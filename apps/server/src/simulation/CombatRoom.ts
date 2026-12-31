@@ -27,10 +27,14 @@ import {
   WEAPONS,
   addVec3,
   clamp,
+  computeWeaponDamageWithFalloff,
   normalizeVec3,
+  rayArenaObstaclesDistance,
   rayConeHitsSphere,
+  resolveObstacleCollisions,
   scaleVec3,
   type ArenaPickupState,
+  type DamageDirectionEvent,
   type GameMode,
   type HealConfirmEvent,
   type HitConfirmEvent,
@@ -48,6 +52,7 @@ import {
 
 interface InternalPlayer extends PlayerState {
   lastShotAt: number;
+  lastShotSeq: number;
   lastDamagedAt: number;
   disconnectedAt: number | null;
   moveX: number;
@@ -60,6 +65,7 @@ export interface FireResult {
   reason?: string;
   shots: ShotVisualEvent[];
   hits: Array<{ shooterId: string; confirm: HitConfirmEvent }>;
+  damageEvents: Array<{ victimId: string; event: DamageDirectionEvent }>;
   kills: KillFeedEvent[];
   matchEnded?: MatchResultSummary;
 }
@@ -230,6 +236,7 @@ export class CombatRoom {
       ready: false,
       connected: true,
       lastShotAt: 0,
+      lastShotSeq: -1,
       lastDamagedAt: 0,
       disconnectedAt: null,
       moveX: 0,
@@ -420,22 +427,26 @@ export class CombatRoom {
 
   handleFire(
     playerId: string,
-    payload: { weaponId: WeaponId; dir: Vec3; targetHintId?: string; clientTime: number },
+    payload: { weaponId: WeaponId; dir: Vec3; targetHintId?: string; clientTime: number; shotSeq?: number },
     now = Date.now()
   ): FireResult {
     const shooter = this.players.get(playerId);
     if (!shooter || !shooter.connected) {
-      return { accepted: false, reason: 'Player not in room', shots: [], hits: [], kills: [] };
+      return { accepted: false, reason: 'Player not in room', shots: [], hits: [], damageEvents: [], kills: [] };
     }
     if (this.phase !== 'active') {
-      return { accepted: false, reason: 'Match not active', shots: [], hits: [], kills: [] };
+      return { accepted: false, reason: 'Match not active', shots: [], hits: [], damageEvents: [], kills: [] };
     }
     if (!shooter.alive) {
-      return { accepted: false, reason: 'Player is respawning', shots: [], hits: [], kills: [] };
+      return { accepted: false, reason: 'Player is respawning', shots: [], hits: [], damageEvents: [], kills: [] };
     }
 
     if (shooter.weaponId !== payload.weaponId) {
-      return { accepted: false, reason: 'Weapon mismatch', shots: [], hits: [], kills: [] };
+      return { accepted: false, reason: 'Weapon mismatch', shots: [], hits: [], damageEvents: [], kills: [] };
+    }
+
+    if (payload.shotSeq !== undefined && payload.shotSeq <= shooter.lastShotSeq) {
+      return { accepted: false, reason: 'Duplicate shot sequence', shots: [], hits: [], damageEvents: [], kills: [] };
     }
 
     const weapon = WEAPONS[shooter.weaponId];
@@ -444,19 +455,22 @@ export class CombatRoom {
         shooter.isReloading = false;
         shooter.ammo = weapon.magSize;
       } else {
-        return { accepted: false, reason: 'Reloading', shots: [], hits: [], kills: [] };
+        return { accepted: false, reason: 'Reloading', shots: [], hits: [], damageEvents: [], kills: [] };
       }
     }
 
     if (shooter.ammo <= 0) {
-      return { accepted: false, reason: 'Magazine empty', shots: [], hits: [], kills: [] };
+      return { accepted: false, reason: 'Magazine empty', shots: [], hits: [], damageEvents: [], kills: [] };
     }
 
     if (now - shooter.lastShotAt < weapon.fireIntervalMs * 0.88) {
-      return { accepted: false, reason: 'Fire rate limit', shots: [], hits: [], kills: [] };
+      return { accepted: false, reason: 'Fire rate limit', shots: [], hits: [], damageEvents: [], kills: [] };
     }
 
     shooter.lastShotAt = now;
+    if (payload.shotSeq !== undefined) {
+      shooter.lastShotSeq = payload.shotSeq;
+    }
     shooter.ammo -= 1;
     shooter.shotsFired += 1;
 
@@ -469,6 +483,7 @@ export class CombatRoom {
 
     const shots: ShotVisualEvent[] = [];
     const hits: Array<{ shooterId: string; confirm: HitConfirmEvent }> = [];
+    const damageEvents: Array<{ victimId: string; event: DamageDirectionEvent }> = [];
     const kills: KillFeedEvent[] = [];
 
     const pellets = weapon.pellets;
@@ -482,8 +497,9 @@ export class CombatRoom {
               z: dir.z + (Math.random() - 0.5) * weapon.spreadRad * 2,
             });
 
+      const wallHit = rayArenaObstaclesDistance(origin, pelletDir, weapon.range);
       let bestTarget: InternalPlayer | null = null;
-      let bestDist = weapon.range;
+      let bestDist = wallHit ? wallHit.distance : weapon.range;
       let bestCrit = false;
       let bestHitZone: 'head' | 'body' = 'body';
 
@@ -544,13 +560,15 @@ export class CombatRoom {
         dir: pelletDir,
         endPoint,
         hit: bestTarget !== null,
+        surface: bestTarget ? 'body' : wallHit?.surface,
         targetId: bestTarget?.id,
         timestamp: now,
       });
 
       if (bestTarget) {
         shooter.shotsHit += 1;
-        const rawDmg = bestCrit ? weapon.critDamage : weapon.damage;
+        const baseDmg = bestCrit ? weapon.critDamage : weapon.damage;
+        const rawDmg = computeWeaponDamageWithFalloff(baseDmg, bestDist, weapon.range, shooter.weaponId);
         const shieldDmg = Math.min(bestTarget.shield, rawDmg);
         const hullDmg = Math.max(0, rawDmg - shieldDmg);
 
@@ -559,6 +577,17 @@ export class CombatRoom {
         bestTarget.lastDamagedAt = now;
 
         const killed = bestTarget.hp <= 0;
+        damageEvents.push({
+          victimId: bestTarget.id,
+          event: {
+            attackerId: shooter.id,
+            attackerPos: { ...shooter.position },
+            damage: rawDmg,
+            crit: bestCrit,
+            killed,
+            timestamp: now,
+          },
+        });
         if (killed) {
           bestTarget.alive = false;
           bestTarget.deaths += 1;
@@ -616,6 +645,7 @@ export class CombatRoom {
       accepted: true,
       shots,
       hits,
+      damageEvents,
       kills,
       matchEnded: ended ?? undefined,
     };
@@ -681,6 +711,7 @@ export class CombatRoom {
           if (len > 1e-4) {
             p.position.x += (worldVx / len) * MAX_MOVE_SPEED * dt;
             p.position.z += (worldVz / len) * MAX_MOVE_SPEED * dt;
+            p.position = resolveObstacleCollisions(p.position, 0.55);
             const distFromCenter = Math.hypot(p.position.x, p.position.z);
             if (distFromCenter > ARENA_RADIUS) {
               const scale = ARENA_RADIUS / distFromCenter;

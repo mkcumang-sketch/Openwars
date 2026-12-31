@@ -96,13 +96,13 @@ export function NearbyScreen() {
 
   return (
     <ScreenShell
-      title="NEARBY RADAR"
+      title="Nearby Players"
       subtitle="Opt-in coarse sector discovery"
       onBack={() => setScreen('lobby')}
     >
-      <div className="ow-card flex flex-col gap-2 rounded-lg p-4 text-sm text-[#A0A0A0]">
+      <div className="ow-card flex flex-col gap-2 rounded-lg p-4 text-sm text-[#A6AB9D]">
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-bold text-[#FFFFFF]">
+          <span className="flex items-center gap-1.5 font-bold text-[#F2EFE8]">
             <MapPin className="h-4 w-4" aria-hidden="true" />
             PRIVACY-FIRST GEOLOCATION
           </span>
@@ -185,12 +185,12 @@ export function NearbyScreen() {
       </div>
 
       {(gpsStatus === 'denied' || gpsStatus === 'unavailable') && (
-        <div className="ow-card flex flex-col gap-3 rounded-lg border-[#FFFFFF] p-4">
-          <div className="flex items-start gap-2.5 text-sm text-[#FFFFFF]">
+        <div className="ow-card flex flex-col gap-3 rounded-lg border-[#D96B27] p-4">
+          <div className="flex items-start gap-2.5 text-sm text-[#F2EFE8]">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <div className="font-bold">LOCATION ACCESS UNAVAILABLE</div>
-              <p className="mt-1 text-[#A0A0A0]">{gpsError}</p>
+              <p className="mt-1 text-[#A6AB9D]">{gpsError}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -217,16 +217,16 @@ export function NearbyScreen() {
       {nearbyData && (
         <div className="ow-card flex flex-col gap-3 rounded-lg p-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-bold text-[#FFFFFF]">
+            <span className="text-sm font-bold text-[#F2EFE8]">
               SECTOR {nearbyData.geohashCell.toUpperCase()}
             </span>
-            <span className="text-xs font-semibold text-[#A0A0A0]">
+            <span className="text-xs font-semibold text-[#A6AB9D]">
               {nearbyData.nearbyPlayersCount} NEARBY PLAYERS
             </span>
           </div>
 
           {nearbyData.activeRooms.length === 0 ? (
-            <p className="text-sm text-[#A0A0A0]">
+            <p className="text-sm text-[#A6AB9D]">
               No open nearby skirmishes found in this sector yet. Start one now.
             </p>
           ) : (
@@ -234,11 +234,11 @@ export function NearbyScreen() {
               {nearbyData.activeRooms.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-center justify-between rounded-md border border-[#303030] bg-[#080808] px-3 py-2.5"
+                  className="flex items-center justify-between rounded-md border border-slate-400/20 bg-[#121512] px-3 py-2.5"
                 >
                   <div>
-                    <div className="text-sm font-bold text-[#FFFFFF]">{r.name}</div>
-                    <div className="text-xs text-[#A0A0A0]">
+                    <div className="text-sm font-bold text-[#F2EFE8]">{r.name}</div>
+                    <div className="text-xs text-[#A6AB9D]">
                       {r.mode.toUpperCase()} · {r.playerCount}/{r.maxPlayers} PLAYERS
                     </div>
                   </div>

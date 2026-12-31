@@ -1,12 +1,15 @@
 import React, { useEffect } from 'react';
-import type {
-  HealConfirmEvent,
-  HitConfirmEvent,
-  KillFeedEvent,
-  MatchResultSummary,
-  RoomNoticeEvent,
-  RoomSnapshot,
-  ShotVisualEvent,
+import { PopupManager } from './components/PopupManager';
+import {
+  normalizeAngle,
+  type DamageDirectionEvent,
+  type HealConfirmEvent,
+  type HitConfirmEvent,
+  type KillFeedEvent,
+  type MatchResultSummary,
+  type RoomNoticeEvent,
+  type RoomSnapshot,
+  type ShotVisualEvent,
 } from '@lightwars/shared';
 import { audioEngine } from './lib/audio';
 import { cameraEngine } from './lib/camera';
@@ -87,13 +90,24 @@ export function App() {
     if (!operator?.token) {
       disconnectGameSocket();
       setSocketConnected(false);
+      useGameStore.getState().dismissPopup('conn_lost');
       return;
     }
 
     const socket = connectGameSocket(operator.token);
 
     const onConnect = () => {
+      const wasDisconnected = !useGameStore.getState().socketConnected;
       setSocketConnected(true);
+      useGameStore.getState().dismissPopup('conn_lost');
+      if (wasDisconnected) {
+        useGameStore.getState().pushPopup({
+          kind: 'connection',
+          title: 'RECONNECTED',
+          dedupeKey: 'conn_restored',
+          durationMs: 2200,
+        });
+      }
       const currentRoom = useGameStore.getState().roomSnapshot;
       if (currentRoom && currentRoom.phase !== 'ended') {
         socket.emit(
@@ -110,6 +124,15 @@ export function App() {
 
     const onDisconnect = () => {
       setSocketConnected(false);
+      if (useGameStore.getState().operator) {
+        useGameStore.getState().pushPopup({
+          kind: 'connection',
+          title: 'CONNECTION LOST',
+          subtitle: 'Attempting to reconnect...',
+          critical: true,
+          dedupeKey: 'conn_lost',
+        });
+      }
     };
 
     const onConnectError = (err: Error) => {
@@ -134,30 +157,85 @@ export function App() {
     };
 
     const onShot = (shot: ShotVisualEvent) => {
+      if (shot.shooterId !== operator.id) {
+        const snap = useGameStore.getState().roomSnapshot;
+        const me = snap?.players.find((p) => p.id === operator.id);
+        if (me) {
+          audioEngine.playSpatialShot(shot.weaponId, shot.origin, me.position, me.yaw);
+        }
+      }
       pushShotEvent(shot);
+    };
+
+    const onDamaged = (ev: DamageDirectionEvent) => {
+      const snap = useGameStore.getState().roomSnapshot;
+      const me = snap?.players.find((p) => p.id === operator.id);
+      if (me) {
+        const worldAngle = Math.atan2(
+          ev.attackerPos.x - me.position.x,
+          -(ev.attackerPos.z - me.position.z)
+        );
+        const relAngle = normalizeAngle(worldAngle + me.yaw);
+        useGameStore.getState().triggerDamageIndicator(relAngle, ev.crit);
+        if (me.hp > 0 && me.hp <= 30) {
+          audioEngine.playVoiceCallout('Low health');
+        }
+      }
+      audioEngine.playDamage();
+      useGameStore.getState().triggerDamageFlash();
     };
 
     const onHit = (confirm: HitConfirmEvent) => {
       audioEngine.playHit(confirm.crit);
       triggerHitMarker(confirm);
+      if (confirm.hitZone === 'head') {
+        useGameStore.getState().pushPopup({
+          kind: 'headshot',
+          title: 'HEADSHOT CONFIRMED',
+          subtitle: `${confirm.targetName} · ${confirm.damage} DMG`,
+          dedupeKey: 'headshot_confirm',
+          durationMs: 2000,
+        });
+      }
     };
 
     const onKill = (kill: KillFeedEvent) => {
       if (kill.killerId === operator.id) {
         audioEngine.playKill();
+        audioEngine.playVoiceCallout('Target eliminated');
       }
       pushKillFeed(kill);
+      useGameStore.getState().pushPopup({
+        kind: 'kill',
+        title: kill.killerId === operator.id ? 'TARGET ELIMINATED' : `${kill.killerCallsign} → ${kill.victimCallsign}`,
+        subtitle: `${kill.victimCallsign} · ${kill.weaponId.toUpperCase()}`,
+        durationMs: 2600,
+      });
     };
 
     const onHealed = (ev: HealConfirmEvent) => {
       if (ev.playerId === operator.id) {
         audioEngine.playHeal();
         useGameStore.getState().triggerHealFlash();
+        useGameStore.getState().dismissPopup('low_hp');
+        useGameStore.getState().pushPopup({
+          kind: 'health',
+          title: ev.source === 'pickup' ? 'HEALTH KIT COLLECTED' : 'MEDKIT APPLIED',
+          subtitle: `+${ev.amount} HP`,
+          dedupeKey: 'heal_ev',
+          durationMs: 2200,
+        });
       }
     };
 
     const onNotice = (notice: RoomNoticeEvent) => {
       pushRoomNotice(notice);
+      useGameStore.getState().pushPopup({
+        kind: notice.kind === 'disconnect' || notice.kind === 'reconnect' ? 'connection' : 'room',
+        title: notice.message.toUpperCase(),
+        dedupeKey: `notice_${notice.kind}_${notice.message}`,
+        durationMs: 2500,
+      });
     };
 
     const onMatchEnded = (summary: MatchResultSummary) => {
@@ -176,6 +254,7 @@ export function App() {
     socket.on('connect_error', onConnectError);
     socket.on('match:snapshot', onSnapshot);
     socket.on('combat:shot', onShot);
+    socket.on('combat:damaged', onDamaged);
     socket.on('combat:hit', onHit);
     socket.on('combat:kill', onKill);
     socket.on('combat:healed', onHealed);
@@ -199,6 +278,7 @@ export function App() {
       socket.off('connect_error', onConnectError);
       socket.off('match:snapshot', onSnapshot);
       socket.off('combat:shot', onShot);
+      socket.off('combat:damaged', onDamaged);
       socket.off('combat:hit', onHit);
       socket.off('combat:kill', onKill);
       socket.off('combat:healed', onHealed);
@@ -207,38 +287,47 @@ export function App() {
     };
   }, [operator?.token]);
 
-  switch (screen) {
-    case 'splash':
-      return <SplashScreen />;
-    case 'auth':
-      return <AuthScreen />;
-    case 'lobby':
-      return <LobbyScreen />;
-    case 'armory':
-      return <ArmoryScreen />;
-    case 'profile':
-      return <ProfileScreen />;
-    case 'solo-setup':
-      return <SoloSetupScreen />;
-    case 'nearby':
-      return <NearbyScreen />;
-    case 'matchmaking':
-      return <MatchmakingScreen />;
-    case 'private':
-      return <PrivateRoomScreen />;
-    case 'waiting':
-      return <WaitingRoomScreen />;
-    case 'combat':
-      return <CombatScreen />;
-    case 'results':
-      return <ResultsScreen />;
-    case 'leaderboard':
-      return <LeaderboardScreen />;
-    case 'settings':
-      return <SettingsScreen />;
-    default:
-      return <SplashScreen />;
-  }
+  const renderScreen = () => {
+    switch (screen) {
+      case 'splash':
+        return <SplashScreen />;
+      case 'auth':
+        return <AuthScreen />;
+      case 'lobby':
+        return <LobbyScreen />;
+      case 'armory':
+        return <ArmoryScreen />;
+      case 'profile':
+        return <ProfileScreen />;
+      case 'solo-setup':
+        return <SoloSetupScreen />;
+      case 'nearby':
+        return <NearbyScreen />;
+      case 'matchmaking':
+        return <MatchmakingScreen />;
+      case 'private':
+        return <PrivateRoomScreen />;
+      case 'waiting':
+        return <WaitingRoomScreen />;
+      case 'combat':
+        return <CombatScreen />;
+      case 'results':
+        return <ResultsScreen />;
+      case 'leaderboard':
+        return <LeaderboardScreen />;
+      case 'settings':
+        return <SettingsScreen />;
+      default:
+        return <SplashScreen />;
+    }
+  };
+
+  return (
+    <>
+      {renderScreen()}
+      <PopupManager />
+    </>
+  );
 }
 
 export default App;

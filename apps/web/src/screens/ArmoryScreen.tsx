@@ -21,10 +21,10 @@ const LazyArmoryCanvas = lazy(() => import('../game/ArmoryCanvas'));
 
 const WEAPON_CATEGORY: Record<WeaponId, string> = {
   pulse: 'ASSAULT RIFLE',
-  blaster: 'TACTICAL SMG',
-  scatter: 'COMBAT SHOTGUN',
-  rail: 'PRECISION SNIPER',
-  cannon: 'DIRECTED ENERGY RIFLE',
+  blaster: 'FAST SMG',
+  scatter: 'SHOTGUN',
+  rail: 'SNIPER RIFLE',
+  cannon: 'HEAVY ENERGY GUN',
 };
 
 export function ArmoryScreen() {
@@ -129,43 +129,41 @@ export function ArmoryScreen() {
   const isEquipped = selectedWeapon === inspectedId;
 
   return (
-    <div className="safe-top safe-bottom safe-x flex min-h-[100dvh] w-full flex-col bg-[#080808] text-[#FFFFFF]">
+    <div className="safe-top safe-bottom safe-x flex min-h-[100dvh] w-full flex-col text-[#F2EFE8]">
       {/* Header */}
-      <header className="flex items-center justify-between gap-3 border-b border-[#303030] px-3 py-2.5">
+      <header className="flex items-center justify-between gap-3 border-b border-slate-400/20 px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
             aria-label="Go back"
             onClick={() => setScreen(armoryReturnScreen)}
-            className="ow-btn-secondary flex h-11 w-11 shrink-0 items-center justify-center rounded-md"
+            className="ow-btn-secondary flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-5 w-5 text-[#D96B27]" />
           </button>
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold tracking-wide text-[#FFFFFF]">
-              WEAPON ARMORY
-            </h1>
-            <p className="truncate text-xs text-[#A0A0A0]">
-              3D Tactical Inspection · Drag to rotate · Pinch/Scroll to zoom
+            <h1 className="truncate text-lg font-extrabold text-[#F2EFE8]">Weapons</h1>
+            <p className="truncate text-xs text-[#A6AB9D]">
+              Drag to spin • Scroll or pinch to zoom
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={handleEquip}
-          className={`flex h-10 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-bold ${
+          className={`flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-extrabold ${
             isEquipped ? 'ow-btn-secondary' : 'ow-btn-primary'
           }`}
         >
           {isEquipped || equippedNotice ? (
             <>
-              <Check className="h-4 w-4" aria-hidden="true" />
-              <span>EQUIPPED</span>
+              <Check className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />
+              <span>Equipped</span>
             </>
           ) : (
             <>
               <Crosshair className="h-4 w-4" aria-hidden="true" />
-              <span>EQUIP</span>
+              <span>Use Gun</span>
             </>
           )}
         </button>
@@ -174,10 +172,10 @@ export function ArmoryScreen() {
       {/* Main content */}
       <div className="mx-auto grid w-full max-w-[1160px] flex-1 grid-cols-1 gap-3 p-3 lg:grid-cols-[1fr_360px]">
         {/* Interactive 3D Inspection Stage */}
-        <div className="relative flex min-h-[300px] flex-col overflow-hidden rounded-lg border border-[#303030] bg-[#0B0C0E] sm:min-h-[380px] lg:min-h-[520px]">
+        <div className="ow-card relative flex min-h-[300px] flex-col overflow-hidden rounded-xl bg-[#121512] sm:min-h-[380px] lg:min-h-[520px]">
           <div
             aria-label="3D weapon inspection viewport"
-            className="relative flex-1 touch-none select-none cursor-grab active:cursor-grabbing"
+            className="relative flex-1 cursor-grab touch-none select-none active:cursor-grabbing"
             onWheel={(e) => {
               adjustZoom(e.deltaY * 0.0008);
             }}
@@ -229,7 +227,13 @@ export function ArmoryScreen() {
               if (pointersRef.current.size === 0) orbitRef.current.isDragging = false;
             }}
           >
-            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-[#A0A0A0]">INITIALIZING 3D ARMORY...</div>}>
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-[#A6AB9D]">
+                  Loading 3D preview...
+                </div>
+              }
+            >
               <LazyArmoryCanvas
                 weaponId={inspectedId}
                 orbitRef={orbitRef}
@@ -238,11 +242,11 @@ export function ArmoryScreen() {
             </Suspense>
 
             {/* Top-left Weapon Title Overlay */}
-            <div className="pointer-events-none absolute left-3 top-3 rounded-md border border-[#303030] bg-[#151515]/90 px-3 py-2">
-              <div className="text-[11px] font-semibold tracking-wider text-[#A0A0A0]">
-                {WEAPON_CATEGORY[inspectedId]} · {spec.code}
+            <div className="ow-hud-pill pointer-events-none absolute left-3 top-3 rounded-lg px-3 py-2">
+              <div className="text-[10px] font-bold tracking-[0.12em] text-[#D96B27]">
+                {WEAPON_CATEGORY[inspectedId]} • {spec.code}
               </div>
-              <div className="text-base font-bold text-[#FFFFFF]">{spec.name}</div>
+              <div className="text-base font-extrabold text-[#F2EFE8]">{spec.name}</div>
             </div>
 
             {/* Top-right Zoom & Spin Quick Controls */}
@@ -251,7 +255,7 @@ export function ArmoryScreen() {
                 type="button"
                 aria-label="Zoom in weapon"
                 onClick={() => adjustZoom(-0.14)}
-                className="ow-btn-secondary flex h-9 w-9 items-center justify-center rounded-md"
+                className="ow-btn-secondary flex h-9 w-9 items-center justify-center rounded-lg"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
@@ -259,7 +263,7 @@ export function ArmoryScreen() {
                 type="button"
                 aria-label="Zoom out weapon"
                 onClick={() => adjustZoom(0.14)}
-                className="ow-btn-secondary flex h-9 w-9 items-center justify-center rounded-md"
+                className="ow-btn-secondary flex h-9 w-9 items-center justify-center rounded-lg"
               >
                 <ZoomOut className="h-4 w-4" />
               </button>
@@ -267,32 +271,32 @@ export function ArmoryScreen() {
                 type="button"
                 aria-label="Toggle auto rotation"
                 onClick={() => setAutoSpin((v) => !v)}
-                className={`flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-bold ${
+                className={`flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold ${
                   autoSpin ? 'ow-btn-primary' : 'ow-btn-secondary'
                 }`}
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>SPIN</span>
+                <span>Spin</span>
               </button>
             </div>
           </div>
 
-          {/* Bottom Stage Controls: Camera Presets & Mechanical Tests */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#303030] bg-[#151515] px-3 py-2">
+          {/* Bottom Stage Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-400/20 bg-[#1B2019]/90 px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: 'profile', label: '3/4' },
-                  { id: 'side', label: 'SIDE' },
-                  { id: 'top', label: 'TOP' },
-                  { id: 'muzzle', label: 'MUZZLE' },
+                  { id: 'side', label: 'Side' },
+                  { id: 'top', label: 'Top' },
+                  { id: 'muzzle', label: 'Front' },
                 ] as const
               ).map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => applyPreset(p.id)}
-                  className="ow-btn-secondary rounded px-2.5 py-1.5 text-xs font-semibold"
+                  className="ow-btn-secondary rounded-md px-2.5 py-1.5 text-xs font-bold"
                 >
                   {p.label}
                 </button>
@@ -303,29 +307,27 @@ export function ArmoryScreen() {
               <button
                 type="button"
                 onClick={handleTestFire}
-                className="ow-btn-primary flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-bold"
+                className="ow-btn-danger flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-extrabold"
               >
                 <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>TEST FIRE</span>
+                <span>Test Fire</span>
               </button>
               <button
                 type="button"
                 onClick={handleTestReload}
-                className="ow-btn-secondary flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-bold"
+                className="ow-btn-secondary flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold"
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>RELOAD</span>
+                <RefreshCw className="h-3.5 w-3.5 text-[#D96B27]" aria-hidden="true" />
+                <span>Reload</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Right Panel: Weapon Selector + Real Ballistic Telemetry */}
+        {/* Right Panel: Gun List & Stats */}
         <div className="flex flex-col gap-3">
-          <div className="ow-card flex flex-col gap-2 rounded-lg p-3.5">
-            <div className="text-xs font-bold tracking-wider text-[#A0A0A0]">
-              SELECT WEAPON SYSTEM
-            </div>
+          <div className="ow-card flex flex-col gap-2 rounded-xl p-3.5">
+            <div className="ow-section-label">Pick a Gun</div>
             <div className="grid grid-cols-1 gap-1.5">
               {WEAPON_ORDER.map((id, idx) => {
                 const w = WEAPONS[id];
@@ -338,68 +340,72 @@ export function ArmoryScreen() {
                       audioEngine.playWeaponSwitch();
                       setInspectedId(id);
                     }}
-                    className={`flex items-center justify-between rounded-md border px-3 py-2.5 text-left transition ${
+                    className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-left transition ${
                       active
-                        ? 'border-[#FFFFFF] bg-[#FFFFFF] text-[#080808]'
-                        : 'border-[#303030] bg-[#080808] text-[#FFFFFF] hover:border-[#A0A0A0]'
+                        ? 'border-[#D96B27] bg-[#D96B27]/15 text-[#F2EFE8] shadow-[0_0_14px_rgba(217,107,39,0.2)]'
+                        : 'border-slate-400/20 bg-[#121512]/65 text-[#F2EFE8] hover:border-[#D96B27]/45'
                     }`}
                   >
                     <div className="min-w-0 pr-2">
                       <div className="truncate text-sm font-bold">
                         {idx + 1}. {w.name}
                       </div>
-                      <div
-                        className={`truncate text-xs ${
-                          active ? 'text-[#080808]/75' : 'text-[#A0A0A0]'
-                        }`}
-                      >
-                        {WEAPON_CATEGORY[id]}
-                      </div>
+                      <div className="truncate text-xs text-[#A6AB9D]">{WEAPON_CATEGORY[id]}</div>
                     </div>
-                    <div className="shrink-0 text-right text-xs font-bold">{w.code}</div>
+                    <div
+                      className={`shrink-0 text-right text-xs font-extrabold ${
+                        active ? 'text-[#D96B27]' : 'text-[#A6AB9D]'
+                      }`}
+                    >
+                      {w.code}
+                    </div>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="ow-card flex flex-col gap-3 rounded-lg p-3.5">
-            <div className="text-xs font-bold tracking-wider text-[#A0A0A0]">
-              TECHNICAL SPECIFICATIONS
-            </div>
-            <p className="text-sm text-[#FFFFFF]">{spec.description}</p>
+          <div className="ow-card flex flex-col gap-3 rounded-xl p-3.5">
+            <div className="ow-section-label">Gun Stats</div>
+            <p className="text-sm text-[#CBD5E1]">{spec.description}</p>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded border border-[#303030] bg-[#080808] p-2.5">
-                <div className="text-[#A0A0A0]">DAMAGE / SHOT</div>
-                <div className="mt-0.5 text-sm font-bold text-[#FFFFFF]">
+              <div className="rounded-lg border border-slate-400/15 bg-[#121512]/70 p-2.5">
+                <div className="text-[#A6AB9D]">Damage</div>
+                <div className="mt-0.5 font-hud text-sm font-extrabold text-[#FF8A3D]">
                   {spec.damage}
-                  {spec.pellets > 1 ? ` x${spec.pellets}` : ''} ({spec.critDamage * spec.pellets} CRIT)
+                  {spec.pellets > 1 ? ` ×${spec.pellets}` : ''} ({spec.critDamage * spec.pellets} head)
                 </div>
               </div>
-              <div className="rounded border border-[#303030] bg-[#080808] p-2.5">
-                <div className="text-[#A0A0A0]">FIRE RATE</div>
-                <div className="mt-0.5 text-sm font-bold text-[#FFFFFF]">{rpm} RPM</div>
-              </div>
-              <div className="rounded border border-[#303030] bg-[#080808] p-2.5">
-                <div className="text-[#A0A0A0]">MAGAZINE</div>
-                <div className="mt-0.5 text-sm font-bold text-[#FFFFFF]">
-                  {spec.magSize} ROUNDS
+              <div className="rounded-lg border border-slate-400/15 bg-[#121512]/70 p-2.5">
+                <div className="text-[#A6AB9D]">Fire Speed</div>
+                <div className="mt-0.5 font-hud text-sm font-extrabold text-[#D96B27]">
+                  {rpm} RPM
                 </div>
               </div>
-              <div className="rounded border border-[#303030] bg-[#080808] p-2.5">
-                <div className="text-[#A0A0A0]">RELOAD CYCLE</div>
-                <div className="mt-0.5 text-sm font-bold text-[#FFFFFF]">
+              <div className="rounded-lg border border-slate-400/15 bg-[#121512]/70 p-2.5">
+                <div className="text-[#A6AB9D]">Ammo / Mag</div>
+                <div className="mt-0.5 font-hud text-sm font-extrabold text-[#F2EFE8]">
+                  {spec.magSize} shots
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-400/15 bg-[#121512]/70 p-2.5">
+                <div className="text-[#A6AB9D]">Reload Time</div>
+                <div className="mt-0.5 font-hud text-sm font-extrabold text-[#F2EFE8]">
                   {(spec.reloadDurationMs / 1000).toFixed(2)}s
                 </div>
               </div>
-              <div className="rounded border border-[#303030] bg-[#080808] p-2.5">
-                <div className="text-[#A0A0A0]">EFFECTIVE RANGE</div>
-                <div className="mt-0.5 text-sm font-bold text-[#FFFFFF]">{spec.range}m</div>
+              <div className="rounded-lg border border-slate-400/15 bg-[#121512]/70 p-2.5">
+                <div className="text-[#A6AB9D]">Range</div>
+                <div className="mt-0.5 font-hud text-sm font-extrabold text-[#F2EFE8]">
+                  {spec.range}m
+                </div>
               </div>
-              <div className="rounded border border-[#303030] bg-[#080808] p-2.5">
-                <div className="text-[#A0A0A0]">DISPERSION</div>
-                <div className="mt-0.5 text-sm font-bold text-[#FFFFFF]">{spreadDeg}°</div>
+              <div className="rounded-lg border border-slate-400/15 bg-[#121512]/70 p-2.5">
+                <div className="text-[#A6AB9D]">Bullet Spread</div>
+                <div className="mt-0.5 font-hud text-sm font-extrabold text-[#F2EFE8]">
+                  {spreadDeg}°
+                </div>
               </div>
             </div>
           </div>

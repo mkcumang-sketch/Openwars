@@ -13,8 +13,8 @@ export function ResultsScreen() {
 
   if (!matchResult) {
     return (
-      <ScreenShell title="MATCH RESULTS" onBack={() => setScreen('lobby')}>
-        <p className="text-sm text-[#A0A0A0]">No match summary available.</p>
+      <ScreenShell title="Match Summary" onBack={() => setScreen('lobby')}>
+        <p className="text-sm text-[#A6AB9D]">No match score saved yet.</p>
       </ScreenShell>
     );
   }
@@ -35,64 +35,67 @@ export function ResultsScreen() {
 
   return (
     <ScreenShell
-      title="AFTER ACTION REPORT"
-      subtitle={`${matchResult.mode.toUpperCase()} · ${matchResult.endedReason.replace('_', ' ').toUpperCase()}`}
+      title="Match Summary"
+      subtitle={`${matchResult.mode.toUpperCase()} • ${matchResult.endedReason.replace('_', ' ')}`}
+      size="narrow"
     >
-      <div className="ow-card flex items-center justify-between rounded-lg p-4">
+      <div className="ow-card flex items-center justify-between rounded-xl border-[#D96B27]/40 p-4">
         <div>
-          <div className="text-xs font-semibold uppercase text-[#A0A0A0]">
-            {matchResult.waveReached ? `WAVE ${matchResult.waveReached} REACHED` : 'MATCH OUTCOME'}
+          <div className="ow-section-label">
+            {matchResult.waveReached ? `Wave ${matchResult.waveReached} Reached` : 'Result'}
           </div>
-          <div className="text-xl font-bold text-[#FFFFFF]">
+          <div className="mt-1 text-xl font-extrabold text-[#F2EFE8]">
             {matchResult.winnerTeam === 'draw'
-              ? 'DRAW / COMPLETE'
+              ? 'Match Complete'
               : matchResult.mode === 'tdm'
-                ? `${matchResult.winnerTeam === 'cyan' ? 'TEAM ALPHA' : 'TEAM BRAVO'} VICTORY`
+                ? `${matchResult.winnerTeam === 'cyan' ? 'Blue Team' : 'Orange Team'} Won!`
                 : mvp
-                  ? `MVP: ${mvp.callsign}`
-                  : 'COMBAT COMPLETE'}
+                  ? `Top Player: ${mvp.callsign}`
+                  : 'Well Played!'}
           </div>
         </div>
-        <Award className="h-8 w-8 text-[#FFFFFF]" aria-hidden="true" />
+        <Award className="h-9 w-9 text-[#FF6B00]" aria-hidden="true" />
       </div>
 
       {me && (
         <div className="grid grid-cols-3 gap-2.5">
-          <div className="ow-card rounded-lg p-3 text-center">
-            <div className="text-xs text-[#A0A0A0]">SCORE</div>
-            <div className="mt-1 text-xl font-bold text-[#FFFFFF]">{me.score}</div>
+          <div className="ow-card rounded-xl p-3.5 text-center">
+            <div className="ow-section-label">Score</div>
+            <div className="mt-1 font-hud text-2xl font-extrabold text-[#D96B27]">{me.score}</div>
           </div>
-          <div className="ow-card rounded-lg p-3 text-center">
-            <div className="text-xs text-[#A0A0A0]">K / D</div>
-            <div className="mt-1 text-xl font-bold text-[#FFFFFF]">
+          <div className="ow-card rounded-xl p-3.5 text-center">
+            <div className="ow-section-label">K / D</div>
+            <div className="mt-1 font-hud text-2xl font-extrabold text-[#F2EFE8]">
               {me.kills}/{me.deaths}
             </div>
           </div>
-          <div className="ow-card rounded-lg p-3 text-center">
-            <div className="text-xs text-[#A0A0A0]">ACCURACY</div>
-            <div className="mt-1 text-xl font-bold text-[#FFFFFF]">{me.accuracyPct}%</div>
+          <div className="ow-card rounded-xl p-3.5 text-center">
+            <div className="ow-section-label">Accuracy</div>
+            <div className="mt-1 font-hud text-2xl font-extrabold text-[#FF8A3D]">
+              {me.accuracyPct}%
+            </div>
           </div>
         </div>
       )}
 
-      <div className="ow-card flex flex-col gap-2 rounded-lg p-4">
-        <div className="text-sm font-bold text-[#FFFFFF]">SCOREBOARD</div>
+      <div className="ow-card flex flex-col gap-2 rounded-xl p-4">
+        <div className="ow-section-label">Scoreboard</div>
         <div className="flex flex-col gap-2">
           {matchResult.players.map((p, idx) => (
             <div
               key={p.playerId}
-              className="flex items-center justify-between rounded-md border border-[#303030] bg-[#080808] px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded-lg border border-slate-400/20 bg-[#121512]/70 px-3 py-2.5 text-sm"
             >
               <div className="flex items-center gap-2">
-                <span className="text-[#A0A0A0]">#{idx + 1}</span>
-                <span className="font-bold text-[#FFFFFF]">{p.callsign}</span>
-                {p.playerId === matchResult.mvpPlayerId && <StatusPill label="MVP" tone="solid" />}
+                <span className="font-hud text-[#A6AB9D]">#{idx + 1}</span>
+                <span className="font-bold text-[#F2EFE8]">{p.callsign}</span>
+                {p.playerId === matchResult.mvpPlayerId && <StatusPill label="MVP" tone="danger" />}
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-[#A0A0A0]">
-                  {p.kills}K/{p.deaths}D
+              <div className="flex items-center gap-3 font-hud">
+                <span className="text-[#A6AB9D]">
+                  {p.kills}K / {p.deaths}D
                 </span>
-                <span className="font-bold text-[#FFFFFF]">{p.score}</span>
+                <span className="font-extrabold text-[#D96B27]">{p.score}</span>
               </div>
             </div>
           ))}
@@ -103,10 +106,10 @@ export function ResultsScreen() {
         <button
           type="button"
           onClick={handlePlayAgain}
-          className="ow-btn-primary flex h-12 items-center justify-center gap-2 rounded-md text-sm"
+          className="ow-btn-primary flex h-12 items-center justify-center gap-2 rounded-xl text-xs tracking-[0.06em]"
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          <span>DEPLOY AGAIN</span>
+          <span>Play Again</span>
         </button>
         <button
           type="button"
@@ -115,10 +118,10 @@ export function ResultsScreen() {
             setRoomSnapshot(null);
             setScreen('lobby');
           }}
-          className="ow-btn-secondary flex h-12 items-center justify-center gap-2 rounded-md text-sm"
+          className="ow-btn-secondary flex h-12 items-center justify-center gap-2 rounded-xl text-xs tracking-[0.06em]"
         >
-          <Home className="h-4 w-4" aria-hidden="true" />
-          <span>LOBBY</span>
+          <Home className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />
+          <span>Main Menu</span>
         </button>
       </div>
     </ScreenShell>
