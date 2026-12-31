@@ -293,7 +293,7 @@ function savePersistedSettings(settings: GameSettings): void {
   }
 }
 
-export const useGameStore = create<GameStoreState>((set) => ({
+export const useGameStore = create<GameStoreState>()((set) => ({
   screen: 'splash',
   paused: false,
   combatMode: 'solo',
@@ -337,30 +337,44 @@ export const useGameStore = create<GameStoreState>((set) => ({
   bannerError: null,
   popups: [],
 
-  setScreen: (screen) => set({ screen, bannerError: null }),
-  openArmory: (armoryReturnScreen) => set({ screen: 'armory', armoryReturnScreen, bannerError: null }),
-  setPaused: (paused) => set({ paused }),
-  setCombatMode: (combatMode) => set({ combatMode }),
-  setOperator: (operator) => set({ operator }),
-  updateSettings: (patch) =>
-    set((s) => {
+  setScreen: (screen: ScreenId) => set({ screen, bannerError: null }),
+  openArmory: (armoryReturnScreen: ScreenId) =>
+    set({ screen: 'armory', armoryReturnScreen, bannerError: null }),
+  setPaused: (paused: boolean) => set({ paused }),
+  setCombatMode: (combatMode: 'solo' | 'multiplayer') => set({ combatMode }),
+  setOperator: (operator: OperatorSession | null) => set({ operator }),
+  updateSettings: (patch: Partial<GameSettings>) =>
+    set((s: GameStoreState) => {
       const next = { ...s.settings, ...patch };
       savePersistedSettings(next);
       return { settings: next };
     }),
-  setCameraState: (cameraStatus, cameraError = null) => set({ cameraStatus, cameraError }),
-  setMotionStatus: (motionStatus) => set({ motionStatus }),
-  setGpsState: (gpsStatus, geohashCell = null, gpsError = null) =>
-    set({ gpsStatus, geohashCell, gpsError }),
-  setSocketConnected: (socketConnected) => set({ socketConnected }),
-  setPingMs: (pingMs) => set({ pingMs }),
-  setSelectedWeapon: (selectedWeapon) => set({ selectedWeapon }),
-  setSoloStartWave: (soloStartWave) => set({ soloStartWave }),
-  setSelectedEnvironment: (selectedEnvironment) => set({ selectedEnvironment }),
-  setEndlessMode: (endlessMode) => set({ endlessMode }),
-  setWaveSummary: (waveSummary) => set({ waveSummary }),
-  awardSoloRewards: (delta) =>
-    set((s) => {
+  setCameraState: (cameraStatus: CameraStatus, cameraError: string | null = null) =>
+    set({ cameraStatus, cameraError }),
+  setMotionStatus: (motionStatus: MotionStatus) => set({ motionStatus }),
+  setGpsState: (
+    gpsStatus: GpsStatus,
+    geohashCell: string | null = null,
+    gpsError: string | null = null
+  ) => set({ gpsStatus, geohashCell, gpsError }),
+  setSocketConnected: (socketConnected: boolean) => set({ socketConnected }),
+  setPingMs: (pingMs: number | null) => set({ pingMs }),
+  setSelectedWeapon: (selectedWeapon: WeaponId) => set({ selectedWeapon }),
+  setSoloStartWave: (soloStartWave: number) => set({ soloStartWave }),
+  setSelectedEnvironment: (selectedEnvironment: EnvironmentId) => set({ selectedEnvironment }),
+  setEndlessMode: (endlessMode: boolean) => set({ endlessMode }),
+  setWaveSummary: (waveSummary: WaveClearSummary | null) => set({ waveSummary }),
+  awardSoloRewards: (delta: {
+    xp: number;
+    credits: number;
+    kills?: number;
+    headshots?: number;
+    wavesCleared?: number;
+    waveReached?: number;
+    score?: number;
+    completedMatch?: boolean;
+  }) =>
+    set((s: GameStoreState) => {
       const next: LocalProgression = {
         ...s.progression,
         xp: s.progression.xp + Math.max(0, Math.round(delta.xp)),
@@ -375,9 +389,9 @@ export const useGameStore = create<GameStoreState>((set) => ({
       saveProgression(next);
       return { progression: next };
     }),
-  buyUpgrade: (weaponId, stat) => {
+  buyUpgrade: (weaponId: WeaponId, stat: UpgradeStatKey) => {
     let outcome: { ok: boolean; reason?: string } = { ok: false };
-    set((s) => {
+    set((s: GameStoreState) => {
       const res = purchaseWeaponUpgrade(s.progression, weaponId, stat);
       if (res.ok) {
         outcome = { ok: true };
@@ -390,7 +404,7 @@ export const useGameStore = create<GameStoreState>((set) => ({
   },
   claimDailyReward: () => {
     let outcome: { ok: boolean; creditsAdded?: number; streak?: number; reason?: string } = { ok: false };
-    set((s) => {
+    set((s: GameStoreState) => {
       const res = claimDailyRewardLocal(s.progression);
       if (res.ok) {
         outcome = { ok: true, creditsAdded: res.creditsAdded, streak: res.streak };
@@ -401,9 +415,9 @@ export const useGameStore = create<GameStoreState>((set) => ({
     });
     return outcome;
   },
-  claimAchievement: (achievementId) => {
+  claimAchievement: (achievementId: string) => {
     let outcome: { ok: boolean; creditsAdded?: number; reason?: string } = { ok: false };
-    set((s) => {
+    set((s: GameStoreState) => {
       const res = claimAchievementLocal(s.progression, achievementId);
       if (res.ok) {
         outcome = { ok: true, creditsAdded: res.creditsAdded };
@@ -414,14 +428,17 @@ export const useGameStore = create<GameStoreState>((set) => ({
     });
     return outcome;
   },
-  setRoomSnapshot: (roomSnapshot) => set({ roomSnapshot }),
-  setSoloState: (soloState) => set({ soloState }),
-  setMatchResult: (matchResult) => set({ matchResult }),
-  pushKillFeed: (ev) => set((s) => ({ killFeed: [ev, ...s.killFeed].slice(0, 5) })),
+  setRoomSnapshot: (roomSnapshot: RoomSnapshot | null) => set({ roomSnapshot }),
+  setSoloState: (soloState: SoloLiveState | null) => set({ soloState }),
+  setMatchResult: (matchResult: MatchResultSummary | null) => set({ matchResult }),
+  pushKillFeed: (ev: KillFeedEvent) =>
+    set((s: GameStoreState) => ({ killFeed: [ev, ...s.killFeed].slice(0, 5) })),
   clearKillFeed: () => set({ killFeed: [] }),
-  pushRoomNotice: (notice) => set((s) => ({ roomNotices: [notice, ...s.roomNotices].slice(0, 4) })),
-  pushShotEvent: (shot) => set((s) => ({ recentShots: [...s.recentShots.slice(-24), shot] })),
-  triggerHitMarker: (confirm) =>
+  pushRoomNotice: (notice: RoomNoticeEvent) =>
+    set((s: GameStoreState) => ({ roomNotices: [notice, ...s.roomNotices].slice(0, 4) })),
+  pushShotEvent: (shot: ShotVisualEvent) =>
+    set((s: GameStoreState) => ({ recentShots: [...s.recentShots.slice(-24), shot] })),
+  triggerHitMarker: (confirm: HitConfirmEvent) =>
     set({
       hitMarker: {
         crit: confirm.crit,
@@ -430,22 +447,29 @@ export const useGameStore = create<GameStoreState>((set) => ({
         timestamp: Date.now(),
       },
     }),
-  triggerDamageIndicator: (angleRad, crit) =>
+  triggerDamageIndicator: (angleRad: number, crit: boolean) =>
     set({ damageIndicator: { angleRad, crit, timestamp: Date.now() } }),
   triggerDamageFlash: () => set({ damageFlashAt: Date.now() }),
   triggerHealFlash: () => set({ healFlashAt: Date.now() }),
-  setTargetLock: (targetLocked, lockedTargetName = null) =>
+  setTargetLock: (targetLocked: boolean, lockedTargetName: string | null = null) =>
     set({ targetLocked, lockedTargetName }),
-  setNearbyData: (nearbyData) => set({ nearbyData }),
-  setPublicRooms: (publicRooms) => set({ publicRooms }),
-  setLeaderboard: (leaderboard) => set({ leaderboard }),
-  setProfile: (profile) => set({ profile }),
-  setBannerError: (bannerError) => set({ bannerError }),
-  pushPopup: (opts) =>
-    set((s) => {
+  setNearbyData: (nearbyData: NearbyCellStats | null) => set({ nearbyData }),
+  setPublicRooms: (publicRooms: RoomSummary[]) => set({ publicRooms }),
+  setLeaderboard: (leaderboard: LeaderboardEntry[]) => set({ leaderboard }),
+  setProfile: (profile: PlayerProfile | null) => set({ profile }),
+  setBannerError: (bannerError: string | null) => set({ bannerError }),
+  pushPopup: (opts: {
+    kind: PopupKind;
+    title: string;
+    subtitle?: string;
+    critical?: boolean;
+    dedupeKey?: string;
+    durationMs?: number;
+  }) =>
+    set((s: GameStoreState) => {
       const now = Date.now();
       const filtered = opts.dedupeKey
-        ? s.popups.filter((p) => p.dedupeKey !== opts.dedupeKey)
+        ? s.popups.filter((p: PopupNotification) => p.dedupeKey !== opts.dedupeKey)
         : s.popups;
       const next: PopupNotification = {
         id: `p_${now}_${Math.random().toString(36).slice(2, 7)}`,
@@ -459,8 +483,10 @@ export const useGameStore = create<GameStoreState>((set) => ({
       };
       return { popups: [next, ...filtered].slice(0, 6) };
     }),
-  dismissPopup: (idOrKey) =>
-    set((s) => ({
-      popups: s.popups.filter((p) => p.id !== idOrKey && p.dedupeKey !== idOrKey),
+  dismissPopup: (idOrKey: string) =>
+    set((s: GameStoreState) => ({
+      popups: s.popups.filter(
+        (p: PopupNotification) => p.id !== idOrKey && p.dedupeKey !== idOrKey
+      ),
     })),
 }));
