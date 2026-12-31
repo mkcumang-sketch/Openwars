@@ -403,6 +403,36 @@ class TacticalAudioEngine {
     this.playNoiseBurst({ startAt: now + 0.02, duration: 0.22, filterType: 'bandpass', freqStart: 2400, freqEnd: 480, q: 0.9, gainPeak: 0.24 * v });
   }
 
+  playKamikazeAlert(): void {
+    if (!this.canSpawnVoice() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.setValueAtTime(1480, now + 0.05);
+    gain.gain.setValueAtTime(0.065 * this.sfxGain, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(gain);
+    gain.connect(this.outputDest ?? this.ctx.destination);
+    this.trackOsc(osc, 0.12);
+  }
+
+  playSniperCharge(): void {
+    if (!this.canSpawnVoice() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(1650, now + 0.45);
+    gain.gain.setValueAtTime(0.045 * this.sfxGain, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    osc.connect(gain);
+    gain.connect(this.outputDest ?? this.ctx.destination);
+    this.trackOsc(osc, 0.5);
+  }
+
   playReload(durationSec = 1.2): void {
     if (!this.canSpawnVoice() || !this.ctx) return;
     const now = this.ctx.currentTime;

@@ -20,6 +20,7 @@ import { SplashScreen } from './screens/SplashScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { LobbyScreen } from './screens/LobbyScreen';
 import { ArmoryScreen } from './screens/ArmoryScreen';
+import { DroneDatabaseScreen } from './screens/DroneDatabaseScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { SoloSetupScreen } from './screens/SoloSetupScreen';
 import { NearbyScreen } from './screens/NearbyScreen';
@@ -297,6 +298,8 @@ export function App() {
         return <LobbyScreen />;
       case 'armory':
         return <ArmoryScreen />;
+      case 'drone-database':
+        return <DroneDatabaseScreen />;
       case 'profile':
         return <ProfileScreen />;
       case 'solo-setup':

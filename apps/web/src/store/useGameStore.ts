@@ -15,12 +15,21 @@ import type {
 import type { CameraStatus } from '../lib/camera';
 import type { MotionStatus } from '../lib/motion';
 import type { GpsStatus } from '../lib/geolocation';
+import type { EnvironmentId } from '../game/assets/Environments';
+import {
+  loadProgression,
+  purchaseWeaponUpgrade,
+  saveProgression,
+  type LocalProgression,
+  type UpgradeStatKey,
+} from '../lib/progression';
 
 export type ScreenId =
   | 'splash'
   | 'auth'
   | 'lobby'
   | 'armory'
+  | 'drone-database'
   | 'profile'
   | 'solo-setup'
   | 'nearby'
@@ -78,6 +87,15 @@ export interface GameSettings {
   notificationsEnabled: boolean;
 }
 
+export interface WaveClearSummary {
+  waveCleared: number;
+  nextWave: number;
+  kills: number;
+  headshots: number;
+  creditsEarned: number;
+  xpEarned: number;
+}
+
 export interface SoloLiveState {
   wave: number;
   hp: number;
@@ -126,6 +144,10 @@ interface GameStoreState {
   selectedWeapon: WeaponId;
   armoryReturnScreen: ScreenId;
   soloStartWave: number;
+  selectedEnvironment: EnvironmentId;
+  endlessMode: boolean;
+  progression: LocalProgression;
+  waveSummary: WaveClearSummary | null;
 
   roomSnapshot: RoomSnapshot | null;
   soloState: SoloLiveState | null;
@@ -160,6 +182,20 @@ interface GameStoreState {
   setPingMs: (ms: number | null) => void;
   setSelectedWeapon: (weapon: WeaponId) => void;
   setSoloStartWave: (wave: number) => void;
+  setSelectedEnvironment: (env: EnvironmentId) => void;
+  setEndlessMode: (enabled: boolean) => void;
+  setWaveSummary: (summary: WaveClearSummary | null) => void;
+  awardSoloRewards: (delta: {
+    xp: number;
+    credits: number;
+    kills?: number;
+    headshots?: number;
+    wavesCleared?: number;
+    waveReached?: number;
+    score?: number;
+    completedMatch?: boolean;
+  }) => void;
+  buyUpgrade: (weaponId: WeaponId, stat: UpgradeStatKey) => { ok: boolean; reason?: string };
   setRoomSnapshot: (snap: RoomSnapshot | null) => void;
   setSoloState: (solo: SoloLiveState | null) => void;
   setMatchResult: (res: MatchResultSummary | null) => void;
@@ -270,6 +306,10 @@ export const useGameStore = create<GameStoreState>((set) => ({
   selectedWeapon: 'pulse',
   armoryReturnScreen: 'lobby',
   soloStartWave: 1,
+  selectedEnvironment: 'living_room',
+  endlessMode: false,
+  progression: loadProgression(),
+  waveSummary: null,
 
   roomSnapshot: null,
   soloState: null,
@@ -310,6 +350,38 @@ export const useGameStore = create<GameStoreState>((set) => ({
   setPingMs: (pingMs) => set({ pingMs }),
   setSelectedWeapon: (selectedWeapon) => set({ selectedWeapon }),
   setSoloStartWave: (soloStartWave) => set({ soloStartWave }),
+  setSelectedEnvironment: (selectedEnvironment) => set({ selectedEnvironment }),
+  setEndlessMode: (endlessMode) => set({ endlessMode }),
+  setWaveSummary: (waveSummary) => set({ waveSummary }),
+  awardSoloRewards: (delta) =>
+    set((s) => {
+      const next: LocalProgression = {
+        ...s.progression,
+        xp: s.progression.xp + Math.max(0, Math.round(delta.xp)),
+        credits: s.progression.credits + Math.max(0, Math.round(delta.credits)),
+        totalKills: s.progression.totalKills + Math.max(0, Math.round(delta.kills ?? 0)),
+        totalHeadshots: s.progression.totalHeadshots + Math.max(0, Math.round(delta.headshots ?? 0)),
+        totalWavesCleared: s.progression.totalWavesCleared + Math.max(0, Math.round(delta.wavesCleared ?? 0)),
+        bestWave: Math.max(s.progression.bestWave, delta.waveReached ?? 1),
+        highScore: Math.max(s.progression.highScore, Math.round(delta.score ?? 0)),
+        matchesPlayed: s.progression.matchesPlayed + (delta.completedMatch ? 1 : 0),
+      };
+      saveProgression(next);
+      return { progression: next };
+    }),
+  buyUpgrade: (weaponId, stat) => {
+    let outcome: { ok: boolean; reason?: string } = { ok: false };
+    set((s) => {
+      const res = purchaseWeaponUpgrade(s.progression, weaponId, stat);
+      if (res.ok) {
+        outcome = { ok: true };
+        return { progression: res.next };
+      }
+      outcome = { ok: false, reason: res.reason };
+      return s;
+    });
+    return outcome;
+  },
   setRoomSnapshot: (roomSnapshot) => set({ roomSnapshot }),
   setSoloState: (soloState) => set({ soloState }),
   setMatchResult: (matchResult) => set({ matchResult }),

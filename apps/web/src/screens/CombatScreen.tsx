@@ -29,6 +29,12 @@ export function CombatScreen() {
   const setMatchResult = useGameStore((s) => s.setMatchResult);
   const setRoomSnapshot = useGameStore((s) => s.setRoomSnapshot);
   const setScreen = useGameStore((s) => s.setScreen);
+  const openArmory = useGameStore((s) => s.openArmory);
+  const waveSummary = useGameStore((s) => s.waveSummary);
+  const setWaveSummary = useGameStore((s) => s.setWaveSummary);
+  const selectedEnvironment = useGameStore((s) => s.selectedEnvironment);
+  const endlessMode = useGameStore((s) => s.endlessMode);
+  const progression = useGameStore((s) => s.progression);
   const clearKillFeed = useGameStore((s) => s.clearKillFeed);
 
   const [adsActive, setAdsActive] = React.useState(false);
@@ -60,7 +66,12 @@ export function CombatScreen() {
     }
 
     if (combatMode === 'solo') {
-      soloEngineRef.current = new SoloCombatEngine(soloStartWave, selectedWeapon);
+      setWaveSummary(null);
+      soloEngineRef.current = new SoloCombatEngine(soloStartWave, selectedWeapon, {
+        environmentId: selectedEnvironment,
+        endlessMode,
+        weaponUpgrades: progression.weaponUpgrades,
+      });
     } else {
       soloEngineRef.current = null;
     }
@@ -261,7 +272,7 @@ export function CombatScreen() {
     );
   };
 
-  const handleLeaveMatch = async () => {
+  const handleLeaveMatch = () => {
     setPaused(false);
     cameraEngine.stop();
     audioEngine.stopAmbience();
@@ -270,7 +281,7 @@ export function CombatScreen() {
       if (operator) {
         summary.players[0].playerId = operator.id;
         summary.players[0].callsign = operator.callsign;
-        await submitSoloResult(operator.token, {
+        void submitSoloResult(operator.token, {
           score: summary.players[0].score,
           kills: summary.players[0].kills,
           deaths: summary.players[0].deaths,
@@ -292,7 +303,13 @@ export function CombatScreen() {
 
   const handleRestartSolo = () => {
     if (combatMode !== 'solo') return;
-    soloEngineRef.current = new SoloCombatEngine(soloStartWave, useGameStore.getState().selectedWeapon);
+    setWaveSummary(null);
+    const st = useGameStore.getState();
+    soloEngineRef.current = new SoloCombatEngine(soloStartWave, st.selectedWeapon, {
+      environmentId: st.selectedEnvironment,
+      endlessMode: st.endlessMode,
+      weaponUpgrades: st.progression.weaponUpgrades,
+    });
     clearKillFeed();
     useGameStore.getState().dismissPopup('low_hp');
     useGameStore.getState().pushPopup({
@@ -387,6 +404,65 @@ export function CombatScreen() {
         onRequestMotion={handleRequestMotion}
         onRequestCamera={handleRequestCamera}
       />
+
+      {/* Wave Completed Intermission Overlay */}
+      {waveSummary && combatMode === 'solo' && !paused && (
+        <div
+          role="dialog"
+          aria-label="Wave completed"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/65 px-4 backdrop-blur-sm"
+        >
+          <div className="ow-card flex w-full max-w-[360px] flex-col gap-4 rounded-xl p-5 text-center">
+            <div>
+              <div className="ow-section-label">Wave {waveSummary.waveCleared} Cleared</div>
+              <h2 className="mt-1 text-2xl font-extrabold text-[#F2EFE8]">Area Secure</h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg bg-[#121512]/80 p-2.5">
+                <div className="text-[#A6AB9D]">Kills</div>
+                <div className="font-hud text-lg font-extrabold text-[#F2EFE8]">{waveSummary.kills}</div>
+              </div>
+              <div className="rounded-lg bg-[#121512]/80 p-2.5">
+                <div className="text-[#A6AB9D]">Headshots</div>
+                <div className="font-hud text-lg font-extrabold text-[#FF6B00]">{waveSummary.headshots}</div>
+              </div>
+              <div className="rounded-lg bg-[#121512]/80 p-2.5">
+                <div className="text-[#A6AB9D]">Credits</div>
+                <div className="font-hud text-lg font-extrabold text-[#D96B27]">+{waveSummary.creditsEarned}</div>
+              </div>
+              <div className="rounded-lg bg-[#121512]/80 p-2.5">
+                <div className="text-[#A6AB9D]">XP</div>
+                <div className="font-hud text-lg font-extrabold text-[#6B7D5E]">+{waveSummary.xpEarned}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setWaveSummary(null);
+                  soloEngineRef.current?.advanceToNextWave();
+                  syncSoloHud();
+                }}
+                className="ow-btn-primary h-11 rounded-lg text-xs font-extrabold uppercase"
+              >
+                Next Wave ({waveSummary.nextWave})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWaveSummary(null);
+                  openArmory('lobby');
+                }}
+                className="ow-btn-secondary h-11 rounded-lg text-xs font-bold"
+              >
+                Upgrades
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Layer 3: Pause Overlay */}
       {paused && (

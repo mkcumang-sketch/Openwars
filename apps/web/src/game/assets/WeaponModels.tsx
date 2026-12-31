@@ -2,7 +2,7 @@ import React, { useImperativeHandle, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { WeaponId } from '@lightwars/shared';
 import { getProceduralMaterials, type ProceduralMaterialBank } from './Materials';
-import { bakeTransform, makeBox, makeZCylinder, mergeParts } from './weaponGeometryHelpers';
+import { makeBox, mergeParts } from './weaponGeometryHelpers';
 import {
   disposeAllWeaponAssets,
   getWeaponAsset,
@@ -39,37 +39,71 @@ interface HandGeometryBank {
 
 let cachedHandBank: HandGeometryBank | null = null;
 
+function makeAlignedCylinder(
+  from: [number, number, number],
+  to: [number, number, number],
+  rFrom: number,
+  rTo: number,
+  radialSegments = 12
+): THREE.BufferGeometry {
+  const a = new THREE.Vector3(...from);
+  const b = new THREE.Vector3(...to);
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = Math.max(0.005, dir.length());
+  const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const geom = new THREE.CylinderGeometry(rTo, rFrom, len, radialSegments);
+  const quat = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    dir.clone().normalize()
+  );
+  const mat = new THREE.Matrix4().compose(mid, quat, new THREE.Vector3(1, 1, 1));
+  geom.applyMatrix4(mat);
+  return geom;
+}
+
 function getHandGeometryBank(): HandGeometryBank {
   if (cachedHandBank) return cachedHandBank;
 
-  // Sculpted Right Trigger Hand + grounded tactical forearm sleeve (centered around grip anchor [0, 0, 0])
-  const rWristCuff = makeZCylinder(0.027, 0.032, 0.085, 12);
-  bakeTransform(rWristCuff, { pos: [0.028, -0.042, 0.082], rot: [-0.46, -0.18, 0] });
-  const rForearm = makeZCylinder(0.033, 0.046, 0.28, 12);
-  bakeTransform(rForearm, { pos: [0.056, -0.125, 0.22], rot: [-0.48, -0.2, 0] });
-  const rPalm = makeBox(0.044, 0.056, 0.056, { pos: [0.014, 0.0, 0.012], rot: [0.22, -0.08, 0] });
-  const rFingers = makeBox(0.038, 0.044, 0.032, { pos: [-0.004, -0.014, -0.02], rot: [0.24, 0, 0] });
-  const rTriggerFinger = makeBox(0.013, 0.012, 0.048, { pos: [0.024, 0.022, -0.024], rot: [0.1, 0.16, 0] });
-  const rThumb = makeBox(0.015, 0.016, 0.042, { pos: [-0.022, 0.024, -0.002], rot: [0.3, -0.22, 0] });
-  const rKnuckle = makeBox(0.048, 0.016, 0.042, { pos: [0.016, 0.031, 0.01], rot: [0.2, 0, 0] });
-  const rCuffSeam = makeZCylinder(0.034, 0.035, 0.018, 12);
-  bakeTransform(rCuffSeam, { pos: [0.036, -0.068, 0.12], rot: [-0.46, -0.18, 0] });
+  // Sculpted Right Trigger Hand + continuous aligned tactical forearm sleeve (anchor [0,0,0] = pistol grip)
+  const rWrist: [number, number, number] = [0.022, -0.022, 0.045];
+  const rCuffEnd: [number, number, number] = [0.036, -0.056, 0.115];
+  const rElbow: [number, number, number] = [0.075, -0.145, 0.30];
+  const rWristCuff = makeAlignedCylinder(rWrist, rCuffEnd, 0.024, 0.028, 12);
+  const rForearm = makeAlignedCylinder(rCuffEnd, rElbow, 0.029, 0.042, 12);
+  const rPalm = makeBox(0.042, 0.052, 0.052, { pos: [0.012, -0.004, 0.016], rot: [0.18, -0.08, 0] });
+  const rFingers = makeBox(0.036, 0.042, 0.03, { pos: [-0.004, -0.012, -0.018], rot: [0.2, 0, 0] });
+  const rTriggerFinger = makeBox(0.012, 0.011, 0.046, { pos: [0.022, 0.02, -0.022], rot: [0.08, 0.14, 0] });
+  const rThumb = makeBox(0.014, 0.015, 0.038, { pos: [-0.02, 0.022, 0.0], rot: [0.24, -0.2, 0] });
+  const rKnuckle = makeBox(0.044, 0.013, 0.038, { pos: [0.014, 0.024, 0.014], rot: [0.18, 0, 0] });
+  const rCuffSeam = makeAlignedCylinder(
+    [0.033, -0.049, 0.10],
+    [0.039, -0.062, 0.128],
+    0.031,
+    0.032,
+    12
+  );
 
-  // Sculpted Left Support Hand + grounded tactical forearm sleeve (wrapped cleanly under forend/pump)
-  const lWristCuff = makeZCylinder(0.025, 0.029, 0.08, 12);
-  bakeTransform(lWristCuff, { pos: [-0.03, -0.038, 0.05], rot: [-0.55, 0.34, 0] });
-  const lForearm = makeZCylinder(0.031, 0.044, 0.3, 12);
-  bakeTransform(lForearm, { pos: [-0.095, -0.122, 0.185], rot: [-0.52, 0.38, 0] });
-  const lPalm = makeBox(0.044, 0.032, 0.056, { pos: [-0.012, -0.006, 0.008], rot: [0, 0.16, -0.24] });
-  const lFingersWrap = makeBox(0.038, 0.026, 0.046, { pos: [0.014, 0.004, -0.006], rot: [0, 0, 0.34] });
-  const lThumbSupport = makeBox(0.014, 0.013, 0.042, { pos: [-0.024, 0.018, -0.014], rot: [-0.15, -0.1, 0] });
-  const lKnuckle = makeBox(0.042, 0.014, 0.046, { pos: [-0.024, 0.004, 0.01], rot: [0, 0.14, 0.38] });
-  const lCuffSeam = makeZCylinder(0.032, 0.033, 0.018, 12);
-  bakeTransform(lCuffSeam, { pos: [-0.046, -0.062, 0.086], rot: [-0.54, 0.35, 0] });
+  // Sculpted Left Support Hand + continuous aligned tactical forearm sleeve (anchor [0,0,0] = foregrip/handguard)
+  const lWrist: [number, number, number] = [-0.022, -0.018, 0.024];
+  const lCuffEnd: [number, number, number] = [-0.054, -0.058, 0.095];
+  const lElbow: [number, number, number] = [-0.145, -0.155, 0.29];
+  const lWristCuff = makeAlignedCylinder(lWrist, lCuffEnd, 0.023, 0.027, 12);
+  const lForearm = makeAlignedCylinder(lCuffEnd, lElbow, 0.028, 0.041, 12);
+  const lPalm = makeBox(0.042, 0.028, 0.052, { pos: [-0.01, -0.008, 0.008], rot: [0.08, 0.16, -0.22] });
+  const lFingersWrap = makeBox(0.036, 0.024, 0.044, { pos: [0.014, 0.002, -0.004], rot: [0, 0, 0.32] });
+  const lThumbSupport = makeBox(0.013, 0.012, 0.04, { pos: [-0.022, 0.016, -0.01], rot: [-0.12, -0.1, 0] });
+  const lKnuckle = makeBox(0.038, 0.011, 0.042, { pos: [-0.022, 0.0, 0.008], rot: [0, 0.14, 0.32] });
+  const lCuffSeam = makeAlignedCylinder(
+    [-0.048, -0.051, 0.082],
+    [-0.059, -0.064, 0.106],
+    0.03,
+    0.031,
+    12
+  );
 
-  // Subtle glowing tactical cuff strips (PS5 exosuit wrist indicators)
-  const rWristGlow = makeBox(0.014, 0.005, 0.032, { pos: [0.04, -0.056, 0.118], rot: [-0.46, -0.18, 0] });
-  const lWristGlow = makeBox(0.014, 0.005, 0.032, { pos: [-0.054, -0.052, 0.082], rot: [-0.54, 0.35, 0] });
+  // Subtle tactical wrist strap indicators
+  const rWristGlow = makeBox(0.012, 0.004, 0.026, { pos: [0.036, -0.032, 0.108], rot: [0.42, -0.18, 0] });
+  const lWristGlow = makeBox(0.012, 0.004, 0.026, { pos: [-0.052, -0.035, 0.09], rot: [0.42, 0.32, 0] });
 
   // Tactical 4-vane muzzle star + hot inner flash cone (faces -Z)
   const vaneA = new THREE.ConeGeometry(0.052, 0.19, 4);

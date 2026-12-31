@@ -1,15 +1,19 @@
 import React from 'react';
-import { Crosshair, Settings, Shield, Users } from 'lucide-react';
+import { Award, Crosshair, Database, Settings, Shield, Users } from 'lucide-react';
 import { ScreenShell } from '../components/ScreenShell';
+import { getLevelFromXp } from '../lib/progression';
 import { useGameStore } from '../store/useGameStore';
 
 export function LobbyScreen() {
   const setScreen = useGameStore((s) => s.setScreen);
   const openArmory = useGameStore((s) => s.openArmory);
+  const progression = useGameStore((s) => s.progression);
+  const { level } = getLevelFromXp(progression.xp);
 
   return (
     <ScreenShell
       title="DRONE INVASION"
+      subtitle={`Level ${level} • ${progression.credits} Credits`}
       size="narrow"
       rightSlot={
         <button
@@ -22,7 +26,7 @@ export function LobbyScreen() {
         </button>
       }
     >
-      <div className="flex flex-1 flex-col justify-center gap-3.5 py-6">
+      <div className="flex flex-1 flex-col justify-center gap-3 py-4">
         <button
           type="button"
           onClick={() => setScreen('solo-setup')}
@@ -39,7 +43,25 @@ export function LobbyScreen() {
             className="ow-btn-secondary flex h-14 items-center justify-center gap-2 rounded-xl text-sm font-bold"
           >
             <Shield className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />
-            <span>Weapons</span>
+            <span>Weapons &amp; Upgrades</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setScreen('drone-database')}
+            className="ow-btn-secondary flex h-14 items-center justify-center gap-2 rounded-xl text-sm font-bold"
+          >
+            <Database className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />
+            <span>Drone Database</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setScreen('profile')}
+            className="ow-btn-secondary flex h-14 items-center justify-center gap-2 rounded-xl text-sm font-bold"
+          >
+            <Award className="h-4 w-4 text-[#6B7D5E]" aria-hidden="true" />
+            <span>Statistics</span>
           </button>
 
           <button
@@ -55,7 +77,7 @@ export function LobbyScreen() {
         <button
           type="button"
           onClick={() => setScreen('private')}
-          className="ow-btn-secondary mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold tracking-wider text-[#A6AB9D]"
+          className="ow-btn-secondary mt-1 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-xs font-bold tracking-wider text-[#A6AB9D]"
         >
           <Users className="h-4 w-4" aria-hidden="true" />
           <span>Multiplayer &amp; Private Rooms</span>

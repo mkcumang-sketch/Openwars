@@ -1,8 +1,8 @@
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { PLAYER_EYE_HEIGHT, type EnemyClass, type PlayerState } from '@lightwars/shared';
-import type { SoloCombatEngine } from '../SoloEngine';
+import { PLAYER_EYE_HEIGHT, type PlayerState } from '@lightwars/shared';
+import type { SoloCombatEngine, SoloDroneVariant } from '../SoloEngine';
 import { getProceduralMaterials } from './Materials';
 
 function createStencilTexture(numberText: string, stripeColor: string, bgColor: string): THREE.CanvasTexture | null {
@@ -179,11 +179,12 @@ export function SoloDroneActor({
   engineRef,
 }: {
   droneId: string;
-  enemyClass: EnemyClass;
+  enemyClass: SoloDroneVariant;
   engineRef: React.MutableRefObject<SoloCombatEngine | null>;
 }) {
   const rootRef = useRef<THREE.Group>(null);
   const eyeRef = useRef<THREE.Mesh>(null);
+  const laserRef = useRef<THREE.Mesh>(null);
   const rotorLRef = useRef<THREE.Group>(null);
   const rotorRRef = useRef<THREE.Group>(null);
   const ringARef = useRef<THREE.Mesh>(null);
@@ -216,6 +217,19 @@ export function SoloDroneActor({
 
     if (eyeRef.current) {
       eyeRef.current.material = Date.now() < drone.hitFlashUntil ? mats.glowWhite : baseEyeMat;
+    }
+    if (laserRef.current) {
+      const charging = Boolean(drone.telegraphUntil && drone.telegraphUntil > Date.now());
+      laserRef.current.visible = charging;
+      if (charging) {
+        const dist = Math.hypot(
+          drone.position.x - (engineRef.current?.playerPos.x ?? 0),
+          drone.position.y - PLAYER_EYE_HEIGHT,
+          drone.position.z - (engineRef.current?.playerPos.z ?? 0)
+        );
+        laserRef.current.scale.set(1, 1, Math.max(1, dist));
+        laserRef.current.position.set(0, 0, Math.max(1, dist) * 0.5);
+      }
     }
     if (shieldRef.current) {
       shieldRef.current.visible = drone.shield > 0;
@@ -311,6 +325,48 @@ export function SoloDroneActor({
         <mesh position={[-0.36, -0.08, -0.25]} geometry={geoms.thrusterCone} material={mats.glowRed} />
         <mesh position={[0.36, -0.08, -0.25]} geometry={geoms.thrusterCone} material={mats.glowRed} />
         <mesh ref={shieldRef} scale={[0.92, 0.92, 0.92]} geometry={geoms.shieldDome} material={mats.shieldHexRed} />
+      </group>
+    );
+  }
+
+  // KAMIKAZE DRONE: Compact crimson-lit spiked diver charging straight at player
+  if (enemyClass === 'kamikaze') {
+    return (
+      <group ref={rootRef}>
+        <mesh geometry={geoms.coreSphere} scale={[0.92, 0.72, 1.28]} material={mats.hullCrimsonArmor} />
+        <mesh ref={eyeRef} position={[0, 0, 0.38]} scale={[0.48, 0.48, 0.35]} geometry={geoms.coreSphere} material={mats.glowRed} />
+        <mesh position={[-0.36, 0, -0.08]} rotation={[0, 0, 0.6]} geometry={geoms.sentinelHorn} material={mats.hullTitanium} />
+        <mesh position={[0.36, 0, -0.08]} rotation={[0, 0, -0.6]} geometry={geoms.sentinelHorn} material={mats.hullTitanium} />
+        <mesh position={[0, 0.28, -0.25]} geometry={geoms.thrusterCone} material={mats.glowOrange} />
+      </group>
+    );
+  }
+
+  // SNIPER DRONE: High-altitude corner hoverer with visible 1.2s red laser telegraph beam
+  if (enemyClass === 'sniper') {
+    return (
+      <group ref={rootRef}>
+        <mesh geometry={geoms.coreHex} scale={[0.85, 0.55, 1.3]} material={mats.hullCarbon} />
+        <mesh position={[0, -0.1, 0.5]} geometry={geoms.turretBarrel} scale={[1.2, 1.2, 1.75]} material={mats.weaponSteel} />
+        <mesh ref={eyeRef} position={[0, 0.08, 0.42]} scale={[0.42, 0.42, 0.3]} geometry={geoms.coreSphere} material={mats.glowAmber} />
+        <mesh position={[-0.55, 0, -0.1]} geometry={geoms.scoutWing} scale={[0.7, 1, 0.7]} material={mats.hullTitanium} />
+        <mesh position={[0.55, 0, -0.1]} geometry={geoms.scoutWing} scale={[-0.7, 1, 0.7]} material={mats.hullTitanium} />
+        <mesh ref={laserRef} visible={false} position={[0, 0, 4]}>
+          <boxGeometry args={[0.025, 0.025, 1]} />
+          <meshBasicMaterial color="#FF2A2A" transparent opacity={0.82} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // SWARM DRONE: Small agile pack flanker
+  if (enemyClass === 'swarm') {
+    return (
+      <group ref={rootRef} scale={[0.72, 0.72, 0.72]}>
+        <mesh geometry={geoms.coreSphere} scale={[0.88, 0.62, 0.88]} material={mats.hullTitanium} />
+        <mesh ref={eyeRef} position={[0, 0, 0.28]} scale={[0.38, 0.38, 0.28]} geometry={geoms.coreSphere} material={mats.glowRed} />
+        <mesh position={[-0.45, 0, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={geoms.ductRing} scale={[0.62, 0.62, 0.62]} material={mats.hullCarbon} />
+        <mesh position={[0.45, 0, 0]} rotation={[Math.PI / 2, 0, 0]} geometry={geoms.ductRing} scale={[0.62, 0.62, 0.62]} material={mats.hullCarbon} />
       </group>
     );
   }

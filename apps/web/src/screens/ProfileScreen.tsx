@@ -3,6 +3,7 @@ import { LogOut, RefreshCw, Shield, Target, Trophy } from 'lucide-react';
 import { ScreenShell } from '../components/ScreenShell';
 import { StatusPill } from '../components/StatusPill';
 import { fetchMyProfile } from '../lib/api';
+import { getLevelFromXp } from '../lib/progression';
 import { disconnectGameSocket } from '../lib/socket';
 import { getSupabaseClient } from '../lib/supabase';
 import { useGameStore } from '../store/useGameStore';
@@ -14,6 +15,8 @@ export function ProfileScreen() {
   const setOperator = useGameStore((s) => s.setOperator);
   const setScreen = useGameStore((s) => s.setScreen);
   const setBannerError = useGameStore((s) => s.setBannerError);
+  const progression = useGameStore((s) => s.progression);
+  const { level, progressPct } = getLevelFromXp(progression.xp);
   const [loading, setLoading] = useState(false);
 
   const load = async () => {
@@ -65,6 +68,42 @@ export function ProfileScreen() {
         </button>
       }
     >
+      <div className="ow-card flex flex-col gap-3 rounded-xl p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="ow-section-label">Solo Progression</div>
+            <div className="text-lg font-extrabold text-[#F2EFE8]">
+              Level {level} • {progression.credits} Credits
+            </div>
+          </div>
+          <span className="text-xs font-bold text-[#A6AB9D]">{progression.xp} XP</span>
+        </div>
+        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full bg-[#D96B27] transition-all"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+          <div className="rounded-lg bg-[#121512]/70 p-2.5">
+            <div className="text-[#A6AB9D]">Solo Kills</div>
+            <div className="font-hud text-base font-extrabold text-[#F2EFE8]">{progression.totalKills}</div>
+          </div>
+          <div className="rounded-lg bg-[#121512]/70 p-2.5">
+            <div className="text-[#A6AB9D]">Headshots</div>
+            <div className="font-hud text-base font-extrabold text-[#FF8A3D]">{progression.totalHeadshots}</div>
+          </div>
+          <div className="rounded-lg bg-[#121512]/70 p-2.5">
+            <div className="text-[#A6AB9D]">Best Wave</div>
+            <div className="font-hud text-base font-extrabold text-[#F2EFE8]">W{progression.bestWave}</div>
+          </div>
+          <div className="rounded-lg bg-[#121512]/70 p-2.5">
+            <div className="text-[#A6AB9D]">High Score</div>
+            <div className="font-hud text-base font-extrabold text-[#D96B27]">{progression.highScore}</div>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[0.95fr_1.05fr] md:items-start">
         <div className="flex flex-col gap-3">
           <div className="ow-card flex items-center justify-between rounded-lg p-4">

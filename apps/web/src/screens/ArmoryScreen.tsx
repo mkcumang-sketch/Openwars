@@ -13,6 +13,12 @@ import { WEAPONS, WEAPON_ORDER, clamp, type WeaponId } from '@lightwars/shared';
 import { getWeaponAsset } from '../game/assets/WeaponModels';
 import type { ArmoryOrbitState } from '../game/ArmoryCanvas';
 import type { WeaponMechanicsState } from '../game/assets/weaponAnimationDriver';
+import {
+  MAX_UPGRADE_TIER,
+  getUpgradeCost,
+  getUpgradedWeaponSpec,
+  type UpgradeStatKey,
+} from '../lib/progression';
 import { audioEngine } from '../lib/audio';
 import { getGameSocket } from '../lib/socket';
 import { useGameStore } from '../store/useGameStore';
@@ -33,12 +39,16 @@ export function ArmoryScreen() {
   const armoryReturnScreen = useGameStore((s) => s.armoryReturnScreen);
   const setScreen = useGameStore((s) => s.setScreen);
   const roomSnapshot = useGameStore((s) => s.roomSnapshot);
+  const progression = useGameStore((s) => s.progression);
+  const buyUpgrade = useGameStore((s) => s.buyUpgrade);
+  const setBannerError = useGameStore((s) => s.setBannerError);
 
   const [inspectedId, setInspectedId] = useState<WeaponId>(selectedWeapon);
   const [autoSpin, setAutoSpin] = useState(true);
   const [equippedNotice, setEquippedNotice] = useState(false);
 
-  const spec = WEAPONS[inspectedId];
+  const levels = progression.weaponUpgrades[inspectedId];
+  const spec = getUpgradedWeaponSpec(inspectedId, levels);
   const asset = getWeaponAsset(inspectedId);
 
   const orbitRef = useRef<ArmoryOrbitState>({
@@ -360,6 +370,78 @@ export function ArmoryScreen() {
                       {w.code}
                     </div>
                   </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="ow-card flex flex-col gap-3 rounded-xl p-3.5">
+            <div className="flex items-center justify-between">
+              <div className="ow-section-label">Weapon Upgrades</div>
+              <span className="rounded bg-[#D96B27]/20 px-2 py-0.5 text-xs font-extrabold text-[#FF8A3D]">
+                {progression.credits} Credits
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {(
+                [
+                  { key: 'damage', label: 'Damage' },
+                  { key: 'fireRate', label: 'Fire Rate' },
+                  { key: 'magSize', label: 'Mag Size' },
+                  { key: 'reloadSpeed', label: 'Reload Speed' },
+                  { key: 'recoil', label: 'Recoil Control' },
+                ] as Array<{ key: UpgradeStatKey; label: string }>
+              ).map(({ key, label }) => {
+                const tier = levels[key];
+                const isMax = tier >= MAX_UPGRADE_TIER;
+                const cost = getUpgradeCost(tier);
+                const canAfford = !isMax && progression.credits >= cost;
+                return (
+                  <div
+                    key={key}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-400/15 bg-[#121512]/70 px-3 py-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between text-xs font-bold text-[#F2EFE8]">
+                        <span>{label}</span>
+                        <span className="text-[#A6AB9D]">
+                          T{tier}/{MAX_UPGRADE_TIER}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex gap-1">
+                        {Array.from({ length: MAX_UPGRADE_TIER }, (_, i) => (
+                          <span
+                            key={i}
+                            className={`h-1.5 flex-1 rounded-full ${
+                              i < tier ? 'bg-[#D96B27]' : 'bg-white/10'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isMax}
+                      onClick={() => {
+                        const res = buyUpgrade(inspectedId, key);
+                        if (!res.ok && res.reason) {
+                          setBannerError(res.reason);
+                        } else {
+                          audioEngine.playWeaponSwitch();
+                        }
+                      }}
+                      className={`h-9 min-h-[36px] shrink-0 rounded-md px-2.5 text-[11px] font-extrabold ${
+                        isMax
+                          ? 'bg-white/10 text-[#A6AB9D]'
+                          : canAfford
+                            ? 'ow-btn-primary'
+                            : 'ow-btn-secondary opacity-60'
+                      }`}
+                    >
+                      {isMax ? 'MAX' : `${cost}`}
+                    </button>
+                  </div>
                 );
               })}
             </div>

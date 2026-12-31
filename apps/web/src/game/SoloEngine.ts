@@ -33,12 +33,72 @@ import {
   type ShotVisualEvent,
   type Vec3,
   type WeaponId,
+  type WeaponSpec,
 } from '@lightwars/shared';
-import type { SoloLiveState } from '../store/useGameStore';
+import type { SoloLiveState, WaveClearSummary } from '../store/useGameStore';
+import { ENVIRONMENTS, type EnvironmentId } from './assets/Environments';
+import {
+  getUpgradedWeaponSpec,
+  type WeaponUpgradeLevels,
+} from '../lib/progression';
+
+export type SoloDroneVariant =
+  | EnemyClass
+  | 'kamikaze'
+  | 'sniper'
+  | 'swarm';
+
+export interface SoloDroneSpec {
+  label: string;
+  maxHp: number;
+  maxShield: number;
+  radius: number;
+  speed: number;
+  damage: number;
+  fireIntervalMs: number;
+  scoreValue: number;
+}
+
+export const SOLO_DRONE_SPECS: Record<SoloDroneVariant, SoloDroneSpec> = {
+  scout: ENEMY_SPECS.scout,
+  interceptor: ENEMY_SPECS.interceptor,
+  sentinel: ENEMY_SPECS.sentinel,
+  boss: ENEMY_SPECS.boss,
+  kamikaze: {
+    label: 'KAMIKAZE DRONE',
+    maxHp: 40,
+    maxShield: 0,
+    radius: 0.65,
+    speed: 4.4,
+    damage: 24,
+    fireIntervalMs: 999999,
+    scoreValue: 130,
+  },
+  sniper: {
+    label: 'SNIPER DRONE',
+    maxHp: 55,
+    maxShield: 0,
+    radius: 0.72,
+    speed: 0.85,
+    damage: 28,
+    fireIntervalMs: 4200,
+    scoreValue: 180,
+  },
+  swarm: {
+    label: 'SWARM DRONE',
+    maxHp: 28,
+    maxShield: 0,
+    radius: 0.55,
+    speed: 3.1,
+    damage: 7,
+    fireIntervalMs: 2400,
+    scoreValue: 75,
+  },
+};
 
 export interface SoloDrone {
   id: string;
-  enemyClass: EnemyClass;
+  enemyClass: SoloDroneVariant;
   position: Vec3;
   orbitAngle: number;
   orbitRadius: number;
@@ -49,6 +109,7 @@ export interface SoloDrone {
   shield: number;
   maxShield: number;
   nextShotAt: number;
+  telegraphUntil?: number;
   hitFlashUntil: number;
 }
 
@@ -67,6 +128,9 @@ export interface SoloStepOutput {
   pickups: ArenaPickupState[];
   playerDamaged: boolean;
   pickedUpMedkit: boolean;
+  kamikazeAlert: boolean;
+  sniperChargeAlert: boolean;
+  waveCleared: WaveClearSummary | null;
   matchEnded: MatchResultSummary | null;
 }
 
@@ -96,9 +160,9 @@ export class SoloCombatEngine {
   public drones: SoloDrone[] = [];
   public enemyBolts: SoloEnemyBolt[] = [];
   public pickups: ArenaPickupState[] = [
-    { id: 'solo_pk_1', kind: 'medkit', position: { x: 0, y: 0.7, z: -9 }, active: true, respawnAt: 0 },
-    { id: 'solo_pk_2', kind: 'medkit', position: { x: 9, y: 0.7, z: 0 }, active: true, respawnAt: 0 },
-    { id: 'solo_pk_3', kind: 'medkit', position: { x: -9, y: 0.7, z: 0 }, active: true, respawnAt: 0 },
+    { id: 'solo_pk_1', kind: 'medkit', position: { x: -6.8, y: 0.7, z: -5.5 }, active: true, respawnAt: 0 },
+    { id: 'solo_pk_2', kind: 'medkit', position: { x: 7.4, y: 0.7, z: 1.5 }, active: true, respawnAt: 0 },
+    { id: 'solo_pk_3', kind: 'medkit', position: { x: -7.2, y: 0.7, z: 3.5 }, active: true, respawnAt: 0 },
   ];
 
   private startedAt = Date.now();
@@ -110,24 +174,62 @@ export class SoloCombatEngine {
   private waveTotalEnemies = 5;
   private lastPlayerYaw = 0;
   private ended = false;
+  private waitingForNextWave = false;
+  private waveKills = 0;
+  private waveHeadshots = 0;
+  private environmentId: EnvironmentId = 'living_room';
+  private endlessMode = false;
+  private weaponUpgrades: Partial<Record<WeaponId, WeaponUpgradeLevels>> = {};
+  private lastKamikazeBeepAt = 0;
 
-  constructor(startWave = 1, weaponId: WeaponId = 'pulse') {
+  constructor(
+    startWave = 1,
+    weaponId: WeaponId = 'pulse',
+    opts?: {
+      environmentId?: EnvironmentId;
+      endlessMode?: boolean;
+      weaponUpgrades?: Partial<Record<WeaponId, WeaponUpgradeLevels>>;
+    }
+  ) {
     this.wave = Math.max(1, startWave);
     this.weaponId = weaponId;
-    this.ammo = WEAPONS[weaponId].magSize;
+    this.environmentId = opts?.environmentId ?? 'living_room';
+    this.endlessMode = Boolean(opts?.endlessMode);
+    this.weaponUpgrades = opts?.weaponUpgrades ?? {};
+    this.ammo = this.getActiveWeaponSpec().magSize;
     this.spawnWave(this.wave, Date.now());
+  }
+
+  getActiveWeaponSpec(wId: WeaponId = this.weaponId): WeaponSpec {
+    return getUpgradedWeaponSpec(wId, this.weaponUpgrades[wId]);
+  }
+
+  setWeaponUpgrades(upgrades: Partial<Record<WeaponId, WeaponUpgradeLevels>>): void {
+    this.weaponUpgrades = upgrades;
+  }
+
+  advanceToNextWave(now = Date.now()): void {
+    if (!this.waitingForNextWave || this.ended) return;
+    this.waitingForNextWave = false;
+    this.wave += 1;
+    this.waveKills = 0;
+    this.waveHeadshots = 0;
+    this.shield = MAX_SHIELD;
+    this.ammo = this.getActiveWeaponSpec().magSize;
+    this.isReloading = false;
+    this.spawnWave(this.wave, now);
   }
 
   setWeapon(weaponId: WeaponId): void {
     if (this.weaponId === weaponId) return;
     this.weaponId = weaponId;
-    this.ammo = WEAPONS[weaponId].magSize;
+    this.ammo = this.getActiveWeaponSpec(weaponId).magSize;
     this.isReloading = false;
     this.reloadEndsAt = 0;
   }
 
   triggerReload(now = Date.now()): boolean {
-    const spec = WEAPONS[this.weaponId];
+    const spec = this.getActiveWeaponSpec();
     if (this.isReloading || this.ammo >= spec.magSize) return false;
     this.isReloading = true;
     this.reloadEndsAt = now + spec.reloadDurationMs;
@@ -184,7 +286,7 @@ export class SoloCombatEngine {
       dodgeCooldownUntil: this.dodgeCooldownUntil,
       lives: this.lives,
       ammo: this.ammo,
-      maxAmmo: WEAPONS[this.weaponId].magSize,
+      maxAmmo: this.getActiveWeaponSpec().magSize,
       isReloading: this.isReloading,
       score: this.score,
       kills: this.kills,
@@ -224,8 +326,10 @@ export class SoloCombatEngine {
     hitConfirm: HitConfirmEvent | null;
     kills: KillFeedEvent[];
   } {
-    if (this.ended) return { accepted: false, shots: [], hitConfirm: null, kills: [] };
-    const spec = WEAPONS[this.weaponId];
+    if (this.ended || this.waitingForNextWave) {
+      return { accepted: false, shots: [], hitConfirm: null, kills: [] };
+    }
+    const spec = this.getActiveWeaponSpec();
     if (this.isReloading) {
       if (now >= this.reloadEndsAt) {
         this.isReloading = false;
@@ -274,7 +378,7 @@ export class SoloCombatEngine {
       let hitCrit = false;
 
       for (const drone of this.drones) {
-        const enemySpec = ENEMY_SPECS[drone.enemyClass];
+        const enemySpec = SOLO_DRONE_SPECS[drone.enemyClass];
         const hit = rayConeHitsSphere(
           origin,
           pelletDir,
@@ -315,8 +419,10 @@ export class SoloCombatEngine {
 
         const killed = hitDrone.hp <= 0;
         if (killed) {
-          const enemySpec = ENEMY_SPECS[hitDrone.enemyClass];
+          const enemySpec = SOLO_DRONE_SPECS[hitDrone.enemyClass];
           this.kills += 1;
+          this.waveKills += 1;
+          if (hitCrit) this.waveHeadshots += 1;
           this.streak += 1;
           const streakBonus = Math.min(150, (this.streak - 1) * 25);
           this.score += enemySpec.scoreValue + (hitCrit ? 35 : 0) + streakBonus;
@@ -339,7 +445,7 @@ export class SoloCombatEngine {
 
         bestConfirm = {
           targetId: hitDrone.id,
-          targetName: ENEMY_SPECS[hitDrone.enemyClass].label,
+          targetName: SOLO_DRONE_SPECS[hitDrone.enemyClass].label,
           damage: dmg,
           shieldDamage: shieldDmg,
           hullDamage: hullDmg,
@@ -379,6 +485,9 @@ export class SoloCombatEngine {
     this.lastPlayerYaw = yaw;
     let playerDamaged = false;
     let pickedUpMedkit = false;
+    let kamikazeAlert = false;
+    let sniperChargeAlert = false;
+    let waveCleared: WaveClearSummary | null = null;
 
     if (now > this.bannerClearAt) {
       this.waveBanner = null;
@@ -386,7 +495,7 @@ export class SoloCombatEngine {
 
     if (this.isReloading && now >= this.reloadEndsAt) {
       this.isReloading = false;
-      this.ammo = WEAPONS[this.weaponId].magSize;
+      this.ammo = this.getActiveWeaponSpec().magSize;
     }
 
     if (this.shield < MAX_SHIELD && now - this.lastDamagedAt >= SHIELD_REGEN_DELAY_MS) {
@@ -404,8 +513,9 @@ export class SoloCombatEngine {
         this.playerPos.z += (vz / len) * MAX_MOVE_SPEED * safeDt;
         this.playerPos = resolveObstacleCollisions(this.playerPos, 0.55);
         const dist = Math.hypot(this.playerPos.x, this.playerPos.z);
-        if (dist > ARENA_RADIUS * 0.7) {
-          const s = (ARENA_RADIUS * 0.7) / dist;
+        const envBound = ENVIRONMENTS[this.environmentId].roomHalfBound * 0.72;
+        if (dist > envBound) {
+          const s = envBound / dist;
           this.playerPos.x *= s;
           this.playerPos.z *= s;
         }
@@ -433,10 +543,33 @@ export class SoloCombatEngine {
       }
     }
 
-    if (this.drones.length === 0 && this.nextWaveAt > 0 && now >= this.nextWaveAt) {
-      this.nextWaveAt = 0;
-      this.wave += 1;
-      this.spawnWave(this.wave, now);
+    if (this.drones.length === 0 && !this.waitingForNextWave && !this.ended) {
+      this.waitingForNextWave = true;
+      const creditsEarned = 80 + this.wave * 35 + this.waveHeadshots * 15;
+      const xpEarned = 140 + this.wave * 55 + this.waveHeadshots * 25;
+      waveCleared = {
+        waveCleared: this.wave,
+        nextWave: this.wave + 1,
+        kills: this.waveKills,
+        headshots: this.waveHeadshots,
+        creditsEarned,
+        xpEarned,
+      };
+      // If campaign mode (!endlessMode) finishes Wave 5, end match as victory
+      if (!this.endlessMode && this.wave >= 5) {
+        return {
+          playerPos: { ...this.playerPos },
+          drones: this.drones,
+          enemyBolts: [],
+          pickups: this.pickups,
+          playerDamaged,
+          pickedUpMedkit,
+          kamikazeAlert: false,
+          sniperChargeAlert: false,
+          waveCleared,
+          matchEnded: this.buildSummary('extracted', now),
+        };
+      }
     }
 
     const playerEye: Vec3 = {
@@ -445,23 +578,84 @@ export class SoloCombatEngine {
       z: this.playerPos.z,
     };
 
+    const survivingDrones: SoloDrone[] = [];
     for (const drone of this.drones) {
-      const spec = ENEMY_SPECS[drone.enemyClass];
-      drone.orbitAngle += drone.orbitSpeed * safeDt;
+      const spec = SOLO_DRONE_SPECS[drone.enemyClass];
 
+      if (drone.enemyClass === 'kamikaze') {
+        // High-speed direct dive toward player with proximity detonation
+        const dx = playerEye.x - drone.position.x;
+        const dy = playerEye.y - drone.position.y;
+        const dz = playerEye.z - drone.position.z;
+        const dist = Math.hypot(dx, dy, dz) || 1;
+        drone.position.x += (dx / dist) * spec.speed * safeDt;
+        drone.position.y += (dy / dist) * spec.speed * 0.7 * safeDt;
+        drone.position.z += (dz / dist) * spec.speed * safeDt;
+
+        if (dist < 6.0 && now - this.lastKamikazeBeepAt > 420) {
+          this.lastKamikazeBeepAt = now;
+          kamikazeAlert = true;
+        }
+        if (dist <= 1.35) {
+          // Self-destruct blast!
+          playerDamaged = true;
+          this.lastDamagedAt = now;
+          const sDmg = Math.min(this.shield, spec.damage);
+          const hDmg = Math.max(0, spec.damage - sDmg);
+          this.shield = Math.max(0, this.shield - sDmg);
+          this.hp = Math.max(0, this.hp - hDmg);
+          continue;
+        }
+        survivingDrones.push(drone);
+        continue;
+      }
+
+      drone.orbitAngle += drone.orbitSpeed * safeDt;
       const bob =
-        drone.enemyClass === 'interceptor'
-          ? Math.sin(now * 0.004 + drone.orbitAngle * 2) * 1.4
-          : Math.sin(now * 0.0022 + drone.orbitAngle) * 0.65;
+        drone.enemyClass === 'swarm'
+          ? Math.sin(now * 0.007 + drone.orbitAngle * 3) * 0.9
+          : drone.enemyClass === 'interceptor'
+            ? Math.sin(now * 0.004 + drone.orbitAngle * 2) * 1.1
+            : drone.enemyClass === 'sniper'
+              ? Math.sin(now * 0.0015 + drone.orbitAngle) * 0.25
+              : Math.sin(now * 0.0022 + drone.orbitAngle) * 0.55;
 
       const radiusPulse =
-        drone.enemyClass === 'interceptor'
-          ? drone.orbitRadius + Math.cos(now * 0.002 + drone.orbitAngle) * 3.2
+        drone.enemyClass === 'interceptor' || drone.enemyClass === 'swarm'
+          ? drone.orbitRadius + Math.cos(now * 0.0025 + drone.orbitAngle) * 1.8
           : drone.orbitRadius;
 
-      drone.position.x = this.playerPos.x + Math.cos(drone.orbitAngle) * radiusPulse;
-      drone.position.z = this.playerPos.z + Math.sin(drone.orbitAngle) * radiusPulse;
-      drone.position.y = Math.max(1.2, drone.baseHeight + bob);
+      const envMax = ENVIRONMENTS[this.environmentId].maxDroneRadius;
+      const clampedR = Math.min(envMax, Math.max(3.2, radiusPulse));
+      drone.position.x = this.playerPos.x + Math.cos(drone.orbitAngle) * clampedR;
+      drone.position.z = this.playerPos.z + Math.sin(drone.orbitAngle) * clampedR;
+      drone.position.y = Math.max(1.25, drone.baseHeight + bob);
+
+      if (drone.enemyClass === 'sniper') {
+        // 1.2s visible laser telegraph before firing high-damage shot
+        if (!drone.telegraphUntil && now >= drone.nextShotAt - 1200) {
+          drone.telegraphUntil = drone.nextShotAt;
+          sniperChargeAlert = true;
+        }
+        if (drone.telegraphUntil && now >= drone.telegraphUntil) {
+          drone.telegraphUntil = undefined;
+          drone.nextShotAt = now + spec.fireIntervalMs + Math.random() * 900;
+          const aimDir = normalizeVec3({
+            x: playerEye.x - drone.position.x,
+            y: playerEye.y - drone.position.y,
+            z: playerEye.z - drone.position.z,
+          });
+          this.enemyBolts.push({
+            id: `eb_snp_${now}_${Math.random()}`,
+            position: { ...drone.position },
+            velocity: scaleVec3(aimDir, 19),
+            damage: spec.damage,
+            expiresAt: now + 3000,
+          });
+        }
+        survivingDrones.push(drone);
+        continue;
+      }
 
       if (now >= drone.nextShotAt) {
         drone.nextShotAt = now + spec.fireIntervalMs + Math.random() * 750;
@@ -480,7 +674,9 @@ export class SoloCombatEngine {
           expiresAt: now + 3500,
         });
       }
+      survivingDrones.push(drone);
     }
+    this.drones = survivingDrones;
 
     const survivingBolts: SoloEnemyBolt[] = [];
     for (const bolt of this.enemyBolts) {
@@ -514,6 +710,9 @@ export class SoloCombatEngine {
               pickups: this.pickups,
               playerDamaged: true,
               pickedUpMedkit,
+              kamikazeAlert,
+              sniperChargeAlert,
+              waveCleared: null,
               matchEnded: this.buildSummary('eliminated', now),
             };
           }
@@ -536,6 +735,9 @@ export class SoloCombatEngine {
       pickups: this.pickups,
       playerDamaged,
       pickedUpMedkit,
+      kamikazeAlert,
+      sniperChargeAlert,
+      waveCleared,
       matchEnded: null,
     };
   }
@@ -570,64 +772,75 @@ export class SoloCombatEngine {
   }
 
   private spawnWave(wave: number, now: number): void {
-    const isBossWave = wave % 3 === 0 || wave >= 5;
-    const count = wave === 1 ? 5 : isBossWave ? 3 + Math.floor(wave / 2) : Math.min(10, 3 + wave);
-    this.waveTotalEnemies = count + (isBossWave ? 1 : 0);
-    this.waveBanner = isBossWave
-      ? `WARNING • WAVE ${wave} BOSS INCOMING`
-      : `WAVE ${wave} • ${this.waveTotalEnemies} DRONES`;
-    this.bannerClearAt = now + 2600;
+    const env = ENVIRONMENTS[this.environmentId];
+    const isBossWave = wave % 3 === 0 || wave === 5;
+    const baseCount = wave === 1 ? 5 : isBossWave ? 3 : Math.min(8, 2 + wave);
+    this.waveTotalEnemies = 0;
 
-    if (isBossWave) {
-      const bossSpec = ENEMY_SPECS.boss;
-      const scaledHp = bossSpec.maxHp + (wave - 3) * 60;
+    const pushDrone = (variant: SoloDroneVariant, angle: number, radius: number, height: number, delayMs: number) => {
+      const spec = SOLO_DRONE_SPECS[variant];
+      const scale = wave > 5 ? 1 + (wave - 5) * 0.14 : 1;
+      const maxHp = Math.round(spec.maxHp * scale);
       this.drones.push({
         id: `drone_${this.droneSeq++}`,
-        enemyClass: 'boss',
-        position: { x: 0, y: 2.85, z: -8.4 },
-        orbitAngle: -Math.PI / 2,
-        orbitRadius: 7.8,
-        baseHeight: 2.85,
-        orbitSpeed: 0.28,
-        hp: scaledHp,
-        maxHp: scaledHp,
-        shield: bossSpec.maxShield,
-        maxShield: bossSpec.maxShield,
-        nextShotAt: now + 1800,
-        hitFlashUntil: 0,
-      });
-    }
-
-    for (let i = 0; i < count; i++) {
-      let enemyClass: EnemyClass = 'scout';
-      if (wave >= 2 && i % 3 === 1) enemyClass = 'interceptor';
-      if (wave >= 3 && i % 4 === 2) enemyClass = 'sentinel';
-
-      const spec = ENEMY_SPECS[enemyClass];
-      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-      // Keep drones visibly inside L_LivingRoom walls (±12m)
-      const radius = enemyClass === 'sentinel' ? 8.2 : enemyClass === 'interceptor' ? 7.2 : 6.4 + (i % 3) * 0.9;
-      const baseHeight = 1.65 + (i % 3) * 0.55;
-
-      this.drones.push({
-        id: `drone_${this.droneSeq++}`,
-        enemyClass,
-        position: {
-          x: Math.cos(angle) * radius,
-          y: baseHeight,
-          z: Math.sin(angle) * radius,
-        },
+        enemyClass: variant,
+        position: { x: Math.cos(angle) * radius, y: height, z: Math.sin(angle) * radius },
         orbitAngle: angle,
         orbitRadius: radius,
-        baseHeight,
-        orbitSpeed: (i % 2 === 0 ? 1 : -1) * (spec.speed / radius),
-        hp: spec.maxHp,
-        maxHp: spec.maxHp,
+        baseHeight: height,
+        orbitSpeed: (this.droneSeq % 2 === 0 ? 1 : -1) * (spec.speed / Math.max(3, radius)),
+        hp: maxHp,
+        maxHp,
         shield: spec.maxShield,
         maxShield: spec.maxShield,
-        nextShotAt: now + 1400 + i * 450,
+        nextShotAt: now + delayMs,
         hitFlashUntil: 0,
       });
+    };
+
+    if (isBossWave) {
+      pushDrone('boss', -Math.PI / 2, Math.min(env.maxDroneRadius, 7.6), 2.85, 1900);
     }
+
+    // Core scouts / heavy / interceptors
+    for (let i = 0; i < baseCount; i++) {
+      let variant: SoloDroneVariant = 'scout';
+      if (wave >= 2 && i % 3 === 1) variant = 'interceptor';
+      if (wave >= 3 && i % 4 === 2) variant = 'sentinel';
+      const angle = (i / baseCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      const r = Math.min(env.maxDroneRadius, env.minDroneRadius + (i % 3) * 0.8);
+      pushDrone(variant, angle, r, 1.7 + (i % 3) * 0.5, 1500 + i * 420);
+    }
+
+    // Wave 2+: Swarm cluster (3 agile flankers)
+    if (wave >= 2) {
+      const clusterBase = (Math.random() - 0.5) * Math.PI;
+      const swarmCount = wave >= 4 ? 4 : 3;
+      for (let i = 0; i < swarmCount; i++) {
+        pushDrone('swarm', clusterBase + i * 0.28, env.minDroneRadius, 1.9 + (i % 2) * 0.4, 1600 + i * 250);
+      }
+    }
+
+    // Wave 2+: Kamikaze rusher(s)
+    if (wave >= 2) {
+      const kCount = wave >= 4 ? 2 : 1;
+      for (let i = 0; i < kCount; i++) {
+        pushDrone('kamikaze', -Math.PI / 2 + (i === 0 ? -0.6 : 0.6), env.maxDroneRadius, 1.8, 999999);
+      }
+    }
+
+    // Wave 3+: High-altitude Sniper drone(s) with 1.2s laser telegraph
+    if (wave >= 3) {
+      const sCount = wave >= 5 ? 2 : 1;
+      for (let i = 0; i < sCount; i++) {
+        pushDrone('sniper', -Math.PI * 0.75 + i * Math.PI * 0.5, env.maxDroneRadius, 3.25, 2900 + i * 1100);
+      }
+    }
+
+    this.waveTotalEnemies = this.drones.length;
+    this.waveBanner = isBossWave
+      ? `WAVE ${wave} • BOSS DETECTED`
+      : `WAVE ${wave} • ${this.waveTotalEnemies} DRONES`;
+    this.bannerClearAt = now + 2600;
   }
 }

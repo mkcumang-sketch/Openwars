@@ -12,12 +12,11 @@ import {
   normalizeAngle,
   normalizeVec3,
   yawPitchToDir,
-  type EnemyClass,
   type PlayerState,
   type Vec3,
   type WeaponId,
 } from '@lightwars/shared';
-import type { SoloCombatEngine } from './SoloEngine';
+import { SOLO_DRONE_SPECS, type SoloCombatEngine, type SoloDroneVariant } from './SoloEngine';
 import {
   MultiplayerOpponentModel,
   SoloDroneActor,
@@ -27,7 +26,7 @@ import { DetailedWeaponModel, disposeWeaponGeometries, type FirstPersonWeaponHan
 import { stepWeaponMechanicsAnimation, type WeaponMechanicsState } from './assets/weaponAnimationDriver';
 import { EffectsPool, type EffectsPoolHandle } from './assets/EffectsPool';
 import { ArenaPickupsLayer } from './assets/PickupModels';
-import { LivingRoomScene } from './assets/LivingRoomScene';
+import { ENVIRONMENTS, EnvironmentScene } from './assets/Environments';
 import { createProceduralStudioEnv, disposeProceduralMaterials } from './assets/Materials';
 import { motionController } from '../lib/motion';
 import { audioEngine } from '../lib/audio';
@@ -98,7 +97,7 @@ function SimulationInner({
   const fpsWindowRef = useRef<number[]>([]);
   const dprSteppedRef = useRef(false);
 
-  const [soloDroneKeys, setSoloDroneKeys] = useState<Array<{ id: string; enemyClass: EnemyClass }>>([]);
+  const [soloDroneKeys, setSoloDroneKeys] = useState<Array<{ id: string; enemyClass: SoloDroneVariant }>>([]);
   const lastDroneSignatureRef = useRef('');
 
   const operator = useGameStore((s) => s.operator);
@@ -106,6 +105,8 @@ function SimulationInner({
   const recentShots = useGameStore((s) => s.recentShots);
   const quality = useGameStore((s) => s.settings.quality);
   const cameraStatus = useGameStore((s) => s.cameraStatus);
+  const selectedEnvironment = useGameStore((s) => s.selectedEnvironment);
+  const envMeta = ENVIRONMENTS[selectedEnvironment];
   const showLivingRoom = cameraStatus !== 'active';
   const processedShotsRef = useRef<Set<string>>(new Set());
   const prevOpponentsAliveRef = useRef<Map<string, boolean>>(new Map());
@@ -236,7 +237,10 @@ function SimulationInner({
     let isReloadingNow = false;
 
     const triggerLocalShotVisuals = (wId: WeaponId) => {
-      const spec = WEAPONS[wId];
+      const spec =
+        combatMode === 'solo' && soloEngineRef.current
+          ? soloEngineRef.current.getActiveWeaponSpec(wId)
+          : WEAPONS[wId];
       anim.recoilZ = spec.recoil;
       anim.recoilPitch = wId === 'cannon' || wId === 'rail' ? 0.16 : 0.082;
       // Snappy decaying camera recoil kick (never fights player aim angle)
@@ -280,6 +284,26 @@ function SimulationInner({
       if (stepOut.playerDamaged) {
         audioEngine.playDamage();
         useGameStore.getState().triggerDamageFlash();
+      }
+
+      if (stepOut.kamikazeAlert) {
+        audioEngine.playKamikazeAlert();
+      }
+      if (stepOut.sniperChargeAlert) {
+        audioEngine.playSniperCharge();
+      }
+      if (stepOut.waveCleared && !stepOut.matchEnded) {
+        const wc = stepOut.waveCleared;
+        useGameStore.getState().awardSoloRewards({
+          xp: wc.xpEarned,
+          credits: wc.creditsEarned,
+          kills: wc.kills,
+          headshots: wc.headshots,
+          wavesCleared: 1,
+          waveReached: wc.nextWave,
+          score: engine.score,
+        });
+        useGameStore.getState().setWaveSummary(wc);
       }
 
       if (stepOut.pickedUpMedkit) {
@@ -339,7 +363,7 @@ function SimulationInner({
           z: d.position.z - eyePos.z,
         });
         if (angleBetweenDirs(aimDir, toTarget) <= TARGET_LOCK_CONE_RAD) {
-          lockedName = ENEMY_SPECS[d.enemyClass].label;
+          lockedName = SOLO_DRONE_SPECS[d.enemyClass].label;
           break;
         }
       }
@@ -353,12 +377,21 @@ function SimulationInner({
       if (stepOut.matchEnded) {
         audioEngine.updateDroneHum(false);
         audioEngine.playDefeat();
+        const store = useGameStore.getState();
         if (operator) {
           stepOut.matchEnded.players[0].playerId = operator.id;
           stepOut.matchEnded.players[0].callsign = operator.callsign;
         }
-        useGameStore.getState().setMatchResult(stepOut.matchEnded);
-        useGameStore.getState().setScreen('results');
+        store.awardSoloRewards({
+          xp: Math.round(engine.score * 0.25),
+          credits: Math.round(engine.score * 0.12),
+          waveReached: engine.wave,
+          score: engine.score,
+          completedMatch: true,
+        });
+        store.setWaveSummary(null);
+        store.setMatchResult(stepOut.matchEnded);
+        store.setScreen('results');
       }
     } else if (combatMode === 'multiplayer' && roomSnapshot && operator) {
       effectsRef.current?.syncEnemyBolts([]);
@@ -538,16 +571,16 @@ function SimulationInner({
 
   return (
     <>
-      <fogExp2 attach="fog" args={[showLivingRoom ? '#2A2520' : '#0B0E14', showLivingRoom ? 0.018 : 0.018]} />
-      <hemisphereLight args={['#FFF2DC', '#3A3229', showLivingRoom ? 0.95 : 0.78]} />
-      <directionalLight position={[-6, 10, 4]} intensity={2.1} color="#FFF1D8" />
-      <directionalLight position={[8, 6, -6]} intensity={0.95} color="#A6BDD4" />
+      <fogExp2 attach="fog" args={[showLivingRoom ? envMeta.fogColor : '#121512', 0.018]} />
+      <hemisphereLight args={[showLivingRoom ? envMeta.hemiSky : '#E8E3D9', showLivingRoom ? envMeta.hemiGround : '#282B24', showLivingRoom ? envMeta.hemiIntensity : 0.78]} />
+      <directionalLight position={[-6, 10, 4]} intensity={showLivingRoom ? envMeta.keyIntensity : 2.0} color={showLivingRoom ? envMeta.keyColor : '#FFF1D8'} />
+      <directionalLight position={[8, 6, -6]} intensity={showLivingRoom ? envMeta.rimIntensity : 0.95} color={showLivingRoom ? envMeta.rimColor : '#A6BDD4'} />
       <pointLight ref={muzzleLightRef} intensity={0} distance={6.5} decay={2} color="#FFAD42" />
-      <pointLight ref={weaponKeyLightRef} intensity={2.4} distance={2.2} decay={2} color="#FFF3DE" />
-      <pointLight ref={weaponRimLightRef} intensity={1.7} distance={2.4} decay={2} color="#BDD9F2" />
+      <pointLight ref={weaponKeyLightRef} intensity={1.55} distance={2.2} decay={2} color="#FFF3DE" />
+      <pointLight ref={weaponRimLightRef} intensity={1.15} distance={2.4} decay={2} color="#BDD9F2" />
 
       {showLivingRoom ? (
-        <LivingRoomScene />
+        <EnvironmentScene environmentId={selectedEnvironment} />
       ) : (
         <>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
@@ -588,6 +621,8 @@ function SimulationInner({
 export default function CombatCanvas(props: CombatSceneProps) {
   const quality = useGameStore((s) => s.settings.quality);
   const cameraStatus = useGameStore((s) => s.cameraStatus);
+  const selectedEnvironment = useGameStore((s) => s.selectedEnvironment);
+  const envMeta = ENVIRONMENTS[selectedEnvironment];
   const showLivingRoom = cameraStatus !== 'active';
   const dpr: number | [number, number] =
     quality === 'low' ? 1 : quality === 'high' ? [1, 2] : [1, 1.35];
