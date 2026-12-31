@@ -17,6 +17,8 @@ import type { MotionStatus } from '../lib/motion';
 import type { GpsStatus } from '../lib/geolocation';
 import type { EnvironmentId } from '../game/assets/Environments';
 import {
+  claimAchievementLocal,
+  claimDailyRewardLocal,
   loadProgression,
   purchaseWeaponUpgrade,
   saveProgression,
@@ -30,6 +32,8 @@ export type ScreenId =
   | 'lobby'
   | 'armory'
   | 'drone-database'
+  | 'rewards'
+  | 'credits'
   | 'profile'
   | 'solo-setup'
   | 'nearby'
@@ -196,6 +200,8 @@ interface GameStoreState {
     completedMatch?: boolean;
   }) => void;
   buyUpgrade: (weaponId: WeaponId, stat: UpgradeStatKey) => { ok: boolean; reason?: string };
+  claimDailyReward: () => { ok: boolean; creditsAdded?: number; streak?: number; reason?: string };
+  claimAchievement: (achievementId: string) => { ok: boolean; creditsAdded?: number; reason?: string };
   setRoomSnapshot: (snap: RoomSnapshot | null) => void;
   setSoloState: (solo: SoloLiveState | null) => void;
   setMatchResult: (res: MatchResultSummary | null) => void;
@@ -375,6 +381,32 @@ export const useGameStore = create<GameStoreState>((set) => ({
       const res = purchaseWeaponUpgrade(s.progression, weaponId, stat);
       if (res.ok) {
         outcome = { ok: true };
+        return { progression: res.next };
+      }
+      outcome = { ok: false, reason: res.reason };
+      return s;
+    });
+    return outcome;
+  },
+  claimDailyReward: () => {
+    let outcome: { ok: boolean; creditsAdded?: number; streak?: number; reason?: string } = { ok: false };
+    set((s) => {
+      const res = claimDailyRewardLocal(s.progression);
+      if (res.ok) {
+        outcome = { ok: true, creditsAdded: res.creditsAdded, streak: res.streak };
+        return { progression: res.next };
+      }
+      outcome = { ok: false, reason: res.reason };
+      return s;
+    });
+    return outcome;
+  },
+  claimAchievement: (achievementId) => {
+    let outcome: { ok: boolean; creditsAdded?: number; reason?: string } = { ok: false };
+    set((s) => {
+      const res = claimAchievementLocal(s.progression, achievementId);
+      if (res.ok) {
+        outcome = { ok: true, creditsAdded: res.creditsAdded };
         return { progression: res.next };
       }
       outcome = { ok: false, reason: res.reason };

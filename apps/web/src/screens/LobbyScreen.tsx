@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Crosshair, Database, Settings, Shield, Users } from 'lucide-react';
+import { Award, Crosshair, Database, Gift, Settings, Shield, Users } from 'lucide-react';
 import { ScreenShell } from '../components/ScreenShell';
 import { getLevelFromXp } from '../lib/progression';
 import { useGameStore } from '../store/useGameStore';
@@ -66,8 +66,17 @@ export function LobbyScreen() {
 
           <button
             type="button"
-            onClick={() => setScreen('settings')}
+            onClick={() => setScreen('rewards')}
             className="ow-btn-secondary flex h-14 items-center justify-center gap-2 rounded-xl text-sm font-bold"
+          >
+            <Gift className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />
+            <span>Rewards</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setScreen('settings')}
+            className="ow-btn-secondary col-span-2 flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold"
           >
             <Settings className="h-4 w-4 text-[#A6AB9D]" aria-hidden="true" />
             <span>Settings</span>
@@ -81,6 +90,14 @@ export function LobbyScreen() {
         >
           <Users className="h-4 w-4" aria-hidden="true" />
           <span>Multiplayer &amp; Private Rooms</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setScreen('credits')}
+          className="text-center text-xs font-semibold text-[#A6AB9D] underline-offset-4 hover:text-[#F2EFE8] hover:underline"
+        >
+          Credits &amp; Privacy
         </button>
       </div>
     </ScreenShell>

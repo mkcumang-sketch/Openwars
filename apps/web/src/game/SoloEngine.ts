@@ -21,9 +21,7 @@ import {
   clamp,
   computeWeaponDamageWithFalloff,
   normalizeVec3,
-  rayArenaObstaclesDistance,
   rayConeHitsSphere,
-  resolveObstacleCollisions,
   scaleVec3,
   type ArenaPickupState,
   type EnemyClass,
@@ -372,9 +370,8 @@ export class SoloCombatEngine {
               z: dir.z + (Math.random() - 0.5) * spec.spreadRad * 2,
             });
 
-      const wallHit = rayArenaObstaclesDistance(origin, pelletDir, spec.range);
       let hitDrone: SoloDrone | null = null;
-      let hitDist = wallHit ? wallHit.distance : spec.range;
+      let hitDist = spec.range;
       let hitCrit = false;
 
       for (const drone of this.drones) {
@@ -402,7 +399,7 @@ export class SoloCombatEngine {
         dir: pelletDir,
         endPoint: addVec3(origin, scaleVec3(pelletDir, hitDist)),
         hit: hitDrone !== null,
-        surface: hitDrone ? 'body' : wallHit?.surface,
+        surface: hitDrone ? 'body' : 'wall',
         targetId: hitDrone?.id,
         timestamp: now,
       });
@@ -511,7 +508,6 @@ export class SoloCombatEngine {
       if (len > 1e-4) {
         this.playerPos.x += (vx / len) * MAX_MOVE_SPEED * safeDt;
         this.playerPos.z += (vz / len) * MAX_MOVE_SPEED * safeDt;
-        this.playerPos = resolveObstacleCollisions(this.playerPos, 0.55);
         const dist = Math.hypot(this.playerPos.x, this.playerPos.z);
         const envBound = ENVIRONMENTS[this.environmentId].roomHalfBound * 0.72;
         if (dist > envBound) {

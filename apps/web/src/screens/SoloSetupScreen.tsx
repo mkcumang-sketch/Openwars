@@ -1,5 +1,15 @@
 import React from 'react';
-import { Building2, Crosshair, Factory, Home, Infinity as InfinityIcon, Zap } from 'lucide-react';
+import {
+  BedDouble,
+  Building2,
+  Crosshair,
+  Factory,
+  Home,
+  Infinity as InfinityIcon,
+  ShieldAlert,
+  UtensilsCrossed,
+  Zap,
+} from 'lucide-react';
 import { WEAPON_ORDER } from '@lightwars/shared';
 import { ScreenShell } from '../components/ScreenShell';
 import { ENVIRONMENTS, ENVIRONMENT_ORDER, type EnvironmentId } from '../game/assets/Environments';
@@ -12,6 +22,9 @@ import { useGameStore } from '../store/useGameStore';
 function EnvIcon({ id }: { id: EnvironmentId }) {
   if (id === 'office') return <Building2 className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />;
   if (id === 'warehouse') return <Factory className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />;
+  if (id === 'bedroom') return <BedDouble className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />;
+  if (id === 'kitchen') return <UtensilsCrossed className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />;
+  if (id === 'arena') return <ShieldAlert className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />;
   return <Home className="h-4 w-4 text-[#D96B27]" aria-hidden="true" />;
 }
 

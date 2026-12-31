@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { PopupManager } from './components/PopupManager';
 import {
   normalizeAngle,
@@ -19,18 +19,49 @@ import { useGameStore } from './store/useGameStore';
 import { SplashScreen } from './screens/SplashScreen';
 import { AuthScreen } from './screens/AuthScreen';
 import { LobbyScreen } from './screens/LobbyScreen';
-import { ArmoryScreen } from './screens/ArmoryScreen';
-import { DroneDatabaseScreen } from './screens/DroneDatabaseScreen';
-import { ProfileScreen } from './screens/ProfileScreen';
-import { SoloSetupScreen } from './screens/SoloSetupScreen';
-import { NearbyScreen } from './screens/NearbyScreen';
-import { MatchmakingScreen } from './screens/MatchmakingScreen';
-import { PrivateRoomScreen } from './screens/PrivateRoomScreen';
-import { WaitingRoomScreen } from './screens/WaitingRoomScreen';
-import { CombatScreen } from './screens/CombatScreen';
-import { ResultsScreen } from './screens/ResultsScreen';
-import { LeaderboardScreen } from './screens/LeaderboardScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
+
+const ArmoryScreen = lazy(() =>
+  import('./screens/ArmoryScreen').then((m) => ({ default: m.ArmoryScreen }))
+);
+const DroneDatabaseScreen = lazy(() =>
+  import('./screens/DroneDatabaseScreen').then((m) => ({ default: m.DroneDatabaseScreen }))
+);
+const RewardsScreen = lazy(() =>
+  import('./screens/RewardsScreen').then((m) => ({ default: m.RewardsScreen }))
+);
+const CreditsPrivacyScreen = lazy(() =>
+  import('./screens/CreditsPrivacyScreen').then((m) => ({ default: m.CreditsPrivacyScreen }))
+);
+const ProfileScreen = lazy(() =>
+  import('./screens/ProfileScreen').then((m) => ({ default: m.ProfileScreen }))
+);
+const SoloSetupScreen = lazy(() =>
+  import('./screens/SoloSetupScreen').then((m) => ({ default: m.SoloSetupScreen }))
+);
+const NearbyScreen = lazy(() =>
+  import('./screens/NearbyScreen').then((m) => ({ default: m.NearbyScreen }))
+);
+const MatchmakingScreen = lazy(() =>
+  import('./screens/MatchmakingScreen').then((m) => ({ default: m.MatchmakingScreen }))
+);
+const PrivateRoomScreen = lazy(() =>
+  import('./screens/PrivateRoomScreen').then((m) => ({ default: m.PrivateRoomScreen }))
+);
+const WaitingRoomScreen = lazy(() =>
+  import('./screens/WaitingRoomScreen').then((m) => ({ default: m.WaitingRoomScreen }))
+);
+const CombatScreen = lazy(() =>
+  import('./screens/CombatScreen').then((m) => ({ default: m.CombatScreen }))
+);
+const ResultsScreen = lazy(() =>
+  import('./screens/ResultsScreen').then((m) => ({ default: m.ResultsScreen }))
+);
+const LeaderboardScreen = lazy(() =>
+  import('./screens/LeaderboardScreen').then((m) => ({ default: m.LeaderboardScreen }))
+);
+const SettingsScreen = lazy(() =>
+  import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+);
 
 export function App() {
   const screen = useGameStore((s) => s.screen);
@@ -300,6 +331,10 @@ export function App() {
         return <ArmoryScreen />;
       case 'drone-database':
         return <DroneDatabaseScreen />;
+      case 'rewards':
+        return <RewardsScreen />;
+      case 'credits':
+        return <CreditsPrivacyScreen />;
       case 'profile':
         return <ProfileScreen />;
       case 'solo-setup':
@@ -327,7 +362,15 @@ export function App() {
 
   return (
     <>
-      {renderScreen()}
+      <Suspense
+        fallback={
+          <div className="flex min-h-[100dvh] w-full items-center justify-center bg-[#121512] text-xs font-bold tracking-[0.14em] uppercase text-[#A6AB9D]">
+            Loading...
+          </div>
+        }
+      >
+        {renderScreen()}
+      </Suspense>
       <PopupManager />
     </>
   );

@@ -298,6 +298,14 @@ export function SettingsScreen() {
             {settings.notificationsEnabled ? 'ON' : 'OFF'}
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setScreen('credits')}
+          className="ow-btn-secondary flex h-11 items-center justify-center rounded-lg text-xs font-bold"
+        >
+          Credits &amp; Privacy
+        </button>
       </div>
     </ScreenShell>
   );

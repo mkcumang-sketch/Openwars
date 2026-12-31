@@ -13,7 +13,86 @@ export interface LocalProgression {
   bestWave: number;
   highScore: number;
   matchesPlayed: number;
+  lastDailyClaimDate: string | null;
+  dailyStreak: number;
+  claimedAchievements: string[];
   weaponUpgrades: Record<WeaponId, WeaponUpgradeLevels>;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  rewardCredits: number;
+  target: number;
+  progress: (p: LocalProgression) => number;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  {
+    id: 'first_blood',
+    title: 'First Blood',
+    description: 'Destroy your first drone in Solo',
+    rewardCredits: 100,
+    target: 1,
+    progress: (p) => p.totalKills,
+  },
+  {
+    id: 'wave_breaker',
+    title: 'Wave Breaker',
+    description: 'Clear 1 full wave of drones',
+    rewardCredits: 140,
+    target: 1,
+    progress: (p) => p.totalWavesCleared,
+  },
+  {
+    id: 'sharpshooter',
+    title: 'Sharpshooter',
+    description: 'Land 3 weakpoint crit kills',
+    rewardCredits: 160,
+    target: 3,
+    progress: (p) => p.totalHeadshots,
+  },
+  {
+    id: 'field_tech',
+    title: 'Field Technician',
+    description: 'Purchase any weapon upgrade tier',
+    rewardCredits: 110,
+    target: 1,
+    progress: (p) =>
+      WEAPON_ORDER.reduce(
+        (sum, id) =>
+          sum + Object.values(p.weaponUpgrades[id] ?? {}).reduce((a, b) => a + b, 0),
+        0
+      ),
+  },
+  {
+    id: 'boss_hunter',
+    title: 'Boss Hunter',
+    description: 'Reach Wave 3 or higher',
+    rewardCredits: 220,
+    target: 3,
+    progress: (p) => p.bestWave,
+  },
+  {
+    id: 'veteran',
+    title: 'Room Defender',
+    description: 'Clear 5 total waves',
+    rewardCredits: 280,
+    target: 5,
+    progress: (p) => p.totalWavesCleared,
+  },
+];
+
+export function getTodayKey(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getDailyRewardCredits(streak: number): number {
+  return Math.min(350, 100 + Math.max(0, streak) * 35);
 }
 
 const STORAGE_KEY = 'di_progression_v1';
@@ -34,6 +113,9 @@ export function createDefaultProgression(): LocalProgression {
     bestWave: 1,
     highScore: 0,
     matchesPlayed: 0,
+    lastDailyClaimDate: null,
+    dailyStreak: 0,
+    claimedAchievements: [],
     weaponUpgrades: {
       pulse: emptyUpgrades(),
       blaster: emptyUpgrades(),
@@ -95,6 +177,14 @@ function sanitizeProgression(raw: unknown): LocalProgression {
     bestWave: Math.max(1, clampInt(r.bestWave, 999)),
     highScore: clampInt(r.highScore),
     matchesPlayed: clampInt(r.matchesPlayed),
+    lastDailyClaimDate:
+      typeof r.lastDailyClaimDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lastDailyClaimDate)
+        ? r.lastDailyClaimDate
+        : null,
+    dailyStreak: clampInt(r.dailyStreak, 365),
+    claimedAchievements: Array.isArray(r.claimedAchievements)
+      ? Array.from(new Set(r.claimedAchievements.filter((id): id is string => typeof id === 'string').slice(0, 50)))
+      : [],
     weaponUpgrades,
   };
 }
@@ -186,4 +276,48 @@ export function purchaseWeaponUpgrade(
   };
   saveProgression(next);
   return { ok: true, next };
+}
+
+export function claimDailyRewardLocal(
+  prog: LocalProgression,
+  now = new Date()
+): { ok: true; next: LocalProgression; creditsAdded: number; streak: number } | { ok: false; reason: string } {
+  const today = getTodayKey(now);
+  if (prog.lastDailyClaimDate === today) {
+    return { ok: false, reason: 'Already claimed today.' };
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const continued = prog.lastDailyClaimDate === getTodayKey(yesterday);
+  const nextStreak = continued ? Math.min(30, prog.dailyStreak + 1) : 1;
+  const creditsAdded = getDailyRewardCredits(nextStreak - 1);
+  const next: LocalProgression = {
+    ...prog,
+    credits: prog.credits + creditsAdded,
+    lastDailyClaimDate: today,
+    dailyStreak: nextStreak,
+  };
+  saveProgression(next);
+  return { ok: true, next, creditsAdded, streak: nextStreak };
+}
+
+export function claimAchievementLocal(
+  prog: LocalProgression,
+  achievementId: string
+): { ok: true; next: LocalProgression; creditsAdded: number } | { ok: false; reason: string } {
+  const def = ACHIEVEMENTS.find((a) => a.id === achievementId);
+  if (!def) return { ok: false, reason: 'Achievement not found.' };
+  if (prog.claimedAchievements.includes(def.id)) {
+    return { ok: false, reason: 'Already claimed.' };
+  }
+  if (def.progress(prog) < def.target) {
+    return { ok: false, reason: 'Complete requirement first.' };
+  }
+  const next: LocalProgression = {
+    ...prog,
+    credits: prog.credits + def.rewardCredits,
+    claimedAchievements: [...prog.claimedAchievements, def.id],
+  };
+  saveProgression(next);
+  return { ok: true, next, creditsAdded: def.rewardCredits };
 }

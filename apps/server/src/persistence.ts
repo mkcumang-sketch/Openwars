@@ -29,12 +29,30 @@ function computeRank(score: number): string {
   return 'RECRUIT';
 }
 
+const MAX_MEMORY_PROFILES = 2000;
+
 export class PersistenceService {
   private readonly memoryProfiles = new Map<string, MemoryProfileRecord>();
 
   private getOrCreateMemoryProfile(id: string, callsign: string, isGuest: boolean): MemoryProfileRecord {
     let rec = this.memoryProfiles.get(id);
     if (!rec) {
+      if (this.memoryProfiles.size >= MAX_MEMORY_PROFILES) {
+        // Evict oldest ephemeral guest entry first; otherwise evict oldest inserted entry
+        let evictKey: string | undefined;
+        for (const [key, val] of this.memoryProfiles) {
+          if (val.isGuest) {
+            evictKey = key;
+            break;
+          }
+        }
+        if (!evictKey) {
+          evictKey = this.memoryProfiles.keys().next().value;
+        }
+        if (evictKey) {
+          this.memoryProfiles.delete(evictKey);
+        }
+      }
       rec = {
         id,
         callsign,
